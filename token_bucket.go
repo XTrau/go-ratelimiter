@@ -63,7 +63,7 @@ func (limiter *TokenBucketLimiter) Allow(ctx context.Context, key string, cost i
 
 	v, err := limiter.cache.Get(lockCtx, key)
 
-	if errors.Is(err, cache.KeyNotExistsErr) {
+	if errors.Is(err, cache.ErrKeyNotExists) {
 		val := value{
 			Tokens:  limiter.maxTokens - 1,
 			LastUse: time.Now(),
