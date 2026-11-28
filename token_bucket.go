@@ -43,11 +43,15 @@ type value struct {
 	LastUse time.Time `json:"u"`
 }
 
-// Проверяет есть ли у ключа токены.
+// Проверяет есть ли у ключа cost токенов.
 //
-// Если есть то возвращает true и отнимает один токен,
-// иначе возвращает false.
-func (limiter *TokenBucketLimiter) Allow(ctx context.Context, key string) (bool, error) {
+// Если есть то возвращает true и отнимает токены, иначе возвращает false.
+// Если cost отрицательный возвращает ошибку - ErrNegCost
+func (limiter *TokenBucketLimiter) Allow(ctx context.Context, key string, cost int) (bool, error) {
+	if cost < 0 {
+		return false, ErrNegCost
+	}
+
 	token, err := limiter.cache.Lock(ctx, key, LockTTL)
 	if err != nil {
 		return false, err
@@ -94,8 +98,8 @@ func (limiter *TokenBucketLimiter) Allow(ctx context.Context, key string) (bool,
 	val.LastUse = time.Now()
 	allow := false
 
-	if val.Tokens > 0 {
-		val.Tokens--
+	if val.Tokens >= cost {
+		val.Tokens -= cost
 		allow = true
 	}
 
