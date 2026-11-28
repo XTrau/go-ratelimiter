@@ -16,19 +16,19 @@ type cacheItem struct {
 	Expiration int64 // Unix-timestamp in nanoseconds
 }
 
-type InMemoryCache struct {
+type InMemoryStorage struct {
 	items map[string]cacheItem
 	mu    sync.RWMutex
 	close chan struct{}
 }
 
-// NewInMemoryCache - returns InMemoryCache.
+// NewStorage - returns InMemoryStorage.
 //
 // cleanupInterval - cache cleanup interval, set 0 to disable cleanup.
 // Cleanup is blocking the cache, so don't set too small interval.
 // Cleanup is running in gorutine, call Close() method to prevent gorutine leak.
-func NewInMemoryCache(cleanupInterval time.Duration) *InMemoryCache {
-	cache := &InMemoryCache{
+func NewStorage(cleanupInterval time.Duration) *InMemoryStorage {
+	cache := &InMemoryStorage{
 		items: make(map[string]cacheItem),
 		close: make(chan struct{}),
 	}
@@ -36,7 +36,7 @@ func NewInMemoryCache(cleanupInterval time.Duration) *InMemoryCache {
 	return cache
 }
 
-func (c *InMemoryCache) loop(cleanupInterval time.Duration) {
+func (c *InMemoryStorage) loop(cleanupInterval time.Duration) {
 	if cleanupInterval == 0 {
 		return
 	}
@@ -52,7 +52,7 @@ func (c *InMemoryCache) loop(cleanupInterval time.Duration) {
 	}
 }
 
-func (c *InMemoryCache) cleanup() {
+func (c *InMemoryStorage) cleanup() {
 	c.mu.Lock()
 	for k, item := range c.items {
 		if item.Expiration > 0 && time.Now().UnixNano() > item.Expiration {
@@ -62,7 +62,7 @@ func (c *InMemoryCache) cleanup() {
 	c.mu.Unlock()
 }
 
-func (c *InMemoryCache) Close() error {
+func (c *InMemoryStorage) Close() error {
 	select {
 	case <-c.close:
 		return ErrClosed
@@ -76,7 +76,7 @@ func (c *InMemoryCache) Close() error {
 	return nil
 }
 
-func (c *InMemoryCache) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+func (c *InMemoryStorage) Set(ctx context.Context, key, value string, ttl time.Duration) error {
 	select {
 	case <-c.close:
 		return ErrClosed
@@ -96,7 +96,7 @@ func (c *InMemoryCache) Set(ctx context.Context, key, value string, ttl time.Dur
 	return nil
 }
 
-func (c *InMemoryCache) Get(ctx context.Context, key string) (string, error) {
+func (c *InMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 	select {
 	case <-c.close:
 		return "", ErrClosed
@@ -120,7 +120,7 @@ func (c *InMemoryCache) Get(ctx context.Context, key string) (string, error) {
 	return item.Value, nil
 }
 
-func (c *InMemoryCache) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
+func (c *InMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	select {
 	case <-c.close:
 		return "", ErrClosed
@@ -132,7 +132,7 @@ func (c *InMemoryCache) Lock(ctx context.Context, key string, ttl time.Duration)
 	return "", nil
 }
 
-func (c *InMemoryCache) Unlock(ctx context.Context, key, token string) error {
+func (c *InMemoryStorage) Unlock(ctx context.Context, key, token string) error {
 	select {
 	case <-c.close:
 		return ErrClosed

@@ -13,7 +13,7 @@ import (
 )
 
 func TestInMemoryCache(t *testing.T) {
-	c := memory.NewInMemoryCache(0)
+	c := memory.NewStorage(0)
 	defer c.Close()
 
 	testMap := map[string]string{
@@ -43,7 +43,7 @@ func TestInMemoryCache(t *testing.T) {
 }
 
 func TestInMemoryCacheClose(t *testing.T) {
-	c := memory.NewInMemoryCache(0)
+	c := memory.NewStorage(0)
 	err := c.Close()
 
 	if err != nil {
@@ -57,7 +57,7 @@ func TestInMemoryCacheClose(t *testing.T) {
 }
 
 func TestInMemoryCacheConcurencySet(t *testing.T) {
-	c := memory.NewInMemoryCache(0)
+	c := memory.NewStorage(0)
 	defer c.Close()
 
 	wg := sync.WaitGroup{}
@@ -98,7 +98,7 @@ func TestInMemoryCacheConcurencySet(t *testing.T) {
 }
 
 func TestInMemoryCacheExpiredValues(t *testing.T) {
-	c := memory.NewInMemoryCache(0)
+	c := memory.NewStorage(0)
 	defer c.Close()
 
 	key := "test"
