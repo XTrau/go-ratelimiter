@@ -1,4 +1,4 @@
-package cache_test
+package memory_test
 
 import (
 	"context"
@@ -8,11 +8,12 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/XTrau/ratelimiter/cache"
+	"github.com/XTrau/ratelimiter/storage"
+	"github.com/XTrau/ratelimiter/storage/memory"
 )
 
 func TestInMemoryCache(t *testing.T) {
-	c := cache.NewInMemoryCache(0)
+	c := memory.NewInMemoryCache(0)
 	defer c.Close()
 
 	testMap := map[string]string{
@@ -42,7 +43,7 @@ func TestInMemoryCache(t *testing.T) {
 }
 
 func TestInMemoryCacheClose(t *testing.T) {
-	c := cache.NewInMemoryCache(0)
+	c := memory.NewInMemoryCache(0)
 	err := c.Close()
 
 	if err != nil {
@@ -50,13 +51,13 @@ func TestInMemoryCacheClose(t *testing.T) {
 	}
 
 	err = c.Close()
-	if !errors.Is(err, cache.ErrClosed) {
-		t.Fatalf("Incorrect error on double close: %v, expected: %v", err.Error(), cache.ErrClosed.Error())
+	if !errors.Is(err, memory.ErrClosed) {
+		t.Fatalf("Incorrect error on double close: %v, expected: %v", err.Error(), memory.ErrClosed.Error())
 	}
 }
 
 func TestInMemoryCacheConcurencySet(t *testing.T) {
-	c := cache.NewInMemoryCache(0)
+	c := memory.NewInMemoryCache(0)
 	defer c.Close()
 
 	wg := sync.WaitGroup{}
@@ -97,7 +98,7 @@ func TestInMemoryCacheConcurencySet(t *testing.T) {
 }
 
 func TestInMemoryCacheExpiredValues(t *testing.T) {
-	c := cache.NewInMemoryCache(0)
+	c := memory.NewInMemoryCache(0)
 	defer c.Close()
 
 	key := "test"
@@ -107,7 +108,7 @@ func TestInMemoryCacheExpiredValues(t *testing.T) {
 	time.Sleep(time.Microsecond * 2)
 
 	_, err := c.Get(context.Background(), key)
-	if !errors.Is(err, cache.ErrKeyNotExists) {
-		t.Fatalf("Bad error: %v, expected: %v", err.Error(), cache.ErrKeyNotExists.Error())
+	if !errors.Is(err, storage.ErrKeyNotExists) {
+		t.Fatalf("Bad error: %v, expected: %v", err.Error(), storage.ErrKeyNotExists.Error())
 	}
 }

@@ -1,15 +1,12 @@
 package middlewares
 
 import (
-	"context"
 	"net/http"
+
+	"github.com/XTrau/ratelimiter"
 )
 
-type Limiter interface {
-	Allow(ctx context.Context, key string, cost int) (bool, error)
-}
-
-func LimiterMiddleware(h http.Handler, l Limiter) http.Handler {
+func LimiterMiddleware(h http.Handler, l ratelimiter.Limiter) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		allowed, err := l.Allow(r.Context(), r.RemoteAddr, 1)
 		if err != nil {

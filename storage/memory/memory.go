@@ -1,10 +1,12 @@
-package cache
+package memory
 
 import (
 	"context"
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/XTrau/ratelimiter/storage"
 )
 
 var ErrClosed = errors.New("cache closed")
@@ -108,11 +110,11 @@ func (c *InMemoryCache) Get(ctx context.Context, key string) (string, error) {
 
 	item, ok := c.items[key]
 	if !ok {
-		return "", ErrKeyNotExists
+		return "", storage.ErrKeyNotExists
 	}
 
 	if item.Expiration > 0 && time.Now().UnixNano() > item.Expiration {
-		return "", ErrKeyNotExists
+		return "", storage.ErrKeyNotExists
 	}
 
 	return item.Value, nil

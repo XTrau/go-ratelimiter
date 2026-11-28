@@ -8,6 +8,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/XTrau/ratelimiter/storage"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -84,7 +85,7 @@ func (c *RedisCache) Unlock(ctx context.Context, key, token string) error {
 	}
 
 	if result == 0 {
-		return ErrLockOwner
+		return storage.ErrLockOwner
 	}
 
 	return nil
@@ -94,7 +95,7 @@ func (c *RedisCache) Get(ctx context.Context, key string) (string, error) {
 	v, err := c.client.Get(ctx, key).Result()
 
 	if err != nil && errors.Is(err, redis.Nil) {
-		return "", ErrKeyNotExists
+		return "", storage.ErrKeyNotExists
 	}
 
 	return v, err
