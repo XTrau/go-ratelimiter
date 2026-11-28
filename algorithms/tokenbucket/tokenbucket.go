@@ -13,19 +13,20 @@ import (
 const LockTTL = time.Second * 30
 const KeyTTL = time.Minute * 15
 
-type GenericTokenBucket struct {
+type genericTokenBucket struct {
 	maxTokens int
 	refill    float64
 	storage   storage.Storage
 }
 
-// Создает TokenBucketLimiter. Параметры:
+// Returns TokenBucketLimiter.
+// Params:
 //
-// - maxTokens - максимальное количество токенов у одного ключа.
+// - maxTokens - max tokens on key.
 //
-// - refill - скорость восстановления (токенов в секунду).
-func NewTokenBucketLimiter(maxTokens int, refill float64, c storage.Storage) ratelimiter.Limiter {
-	return &GenericTokenBucket{
+// - refill - refill rate (tokens per second).
+func New(maxTokens int, refill float64, c storage.Storage) ratelimiter.Limiter {
+	return &genericTokenBucket{
 		maxTokens: maxTokens,
 		refill:    refill,
 		storage:   c,
@@ -37,11 +38,7 @@ type value struct {
 	LastUse time.Time `json:"u"`
 }
 
-// Проверяет есть ли у ключа cost токенов.
-//
-// Если есть то возвращает true и отнимает токены, иначе возвращает false.
-// Если cost отрицательный возвращает ошибку - ErrNegCost
-func (limiter *GenericTokenBucket) Allow(ctx context.Context, key string, cost int) (bool, error) {
+func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost int) (bool, error) {
 	if cost < 0 {
 		return false, ratelimiter.ErrNegCost
 	}
