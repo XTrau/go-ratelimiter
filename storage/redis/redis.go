@@ -12,14 +12,14 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 )
 
-// Кеш с использованием Redis client.
+// RedisStorage using Redis client.
 //
-// Реализует storage.Storage
+// Implements storage.Storage.
 type RedisStorage struct {
 	client *goredis.Client
 }
 
-// Возвращает RedisStorage.
+// NewStorage - returns RedisStorage.
 func NewStorage(client *goredis.Client) *RedisStorage {
 	return &RedisStorage{
 		client: client,
@@ -30,9 +30,6 @@ func (c *RedisStorage) lockKey(key string) string {
 	return fmt.Sprintf("lock:%s", key)
 }
 
-// Блокирует ключ на время равное ttl.
-//
-// Возвращает token для разблокировки ключа.
 func (c *RedisStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	token := uuid.New().String()
 	ticker := time.NewTicker(time.Millisecond*25 + time.Millisecond*time.Duration(rand.Intn(25)))
@@ -61,9 +58,6 @@ func (c *RedisStorage) Lock(ctx context.Context, key string, ttl time.Duration) 
 	}
 }
 
-// Разблокирует заблокированный ключ
-//
-// Возвращает ошибку LockOwnerErr если ключ заблокирован другим токеном или не найден.
 func (c *RedisStorage) Unlock(ctx context.Context, key, token string) error {
 	script := goredis.NewScript(`
         if redis.call("GET", KEYS[1]) == ARGV[1] then

@@ -12,8 +12,27 @@ var (
 )
 
 type Storage interface {
-	Lock(ctx context.Context, key string, ttl time.Duration) (string, error)
-	Unlock(ctx context.Context, key, token string) error
+	// Returns value by key.
+	//
+	// If key not found returns storage.ErrKeyNotExists.
 	Get(ctx context.Context, key string) (string, error)
+
+	// Set value by key. if the key already exists, it overwrites the existing value.
+	//
+	// ttl - key lifetime.
+	// Zero ttl means the key has no expiration time.
 	Set(ctx context.Context, key, value string, ttl time.Duration) error
+
+	// Lock the key for the TTL.
+	//
+	// Returns token to unlock key.
+	// Zero ttl means the lock has no expiration time.
+	Lock(ctx context.Context, key string, ttl time.Duration) (string, error)
+
+	// Unlock locked key.
+	//
+	// Returns storage.LockOwnerErr if key not found or locked by another token.
+	// It is possible that the blocked token lock key has expired and could not be found (ttl param on Lock);
+	// in this case, storage.LockOwnerErr will also be returned.
+	Unlock(ctx context.Context, key, token string) error
 }

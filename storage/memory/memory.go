@@ -16,6 +16,7 @@ type cacheItem struct {
 	Expiration int64 // Unix-timestamp in nanoseconds
 }
 
+// Implements storage.Storage.
 type InMemoryStorage struct {
 	items map[string]cacheItem
 	mu    sync.RWMutex
