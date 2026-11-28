@@ -1,0 +1,143 @@
+package cache
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+)
+
+var ErrClosed = errors.New("cache closed")
+
+type cacheItem struct {
+	Value      string
+	Expiration int64 // Unix-timestamp in nanoseconds
+}
+
+type InMemoryCache struct {
+	items map[string]cacheItem
+	mu    sync.RWMutex
+	close chan struct{}
+}
+
+// NewInMemoryCache - returns InMemoryCache.
+//
+// cleanupInterval - cache cleanup interval, set 0 to disable cleanup.
+// Cleanup is blocking the cache, so don't set too small interval.
+// Cleanup is running in gorutine, call Close() method to prevent gorutine leak.
+func NewInMemoryCache(cleanupInterval time.Duration) *InMemoryCache {
+	cache := &InMemoryCache{
+		items: make(map[string]cacheItem),
+		close: make(chan struct{}),
+	}
+	go cache.loop(cleanupInterval)
+	return cache
+}
+
+func (c *InMemoryCache) loop(cleanupInterval time.Duration) {
+	if cleanupInterval == 0 {
+		return
+	}
+
+	ticker := time.NewTicker(cleanupInterval)
+	for {
+		select {
+		case <-ticker.C:
+			c.cleanup()
+		case <-c.close:
+			return
+		}
+	}
+}
+
+func (c *InMemoryCache) cleanup() {
+	c.mu.Lock()
+	for k, item := range c.items {
+		if item.Expiration > 0 && time.Now().UnixNano() > item.Expiration {
+			delete(c.items, k)
+		}
+	}
+	c.mu.Unlock()
+}
+
+func (c *InMemoryCache) Close() error {
+	select {
+	case <-c.close:
+		return ErrClosed
+	default:
+	}
+
+	close(c.close)
+	c.mu.Lock()
+	c.items = nil // free memory by garbage collector
+	c.mu.Unlock()
+	return nil
+}
+
+func (c *InMemoryCache) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	select {
+	case <-c.close:
+		return ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+
+	var expiration int64
+	if ttl > 0 {
+		expiration = time.Now().Add(ttl).UnixNano()
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.items[key] = cacheItem{Value: value, Expiration: expiration}
+	return nil
+}
+
+func (c *InMemoryCache) Get(ctx context.Context, key string) (string, error) {
+	select {
+	case <-c.close:
+		return "", ErrClosed
+	case <-ctx.Done():
+		return "", ctx.Err()
+	default:
+	}
+
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	item, ok := c.items[key]
+	if !ok {
+		return "", ErrKeyNotExists
+	}
+
+	if item.Expiration > 0 && time.Now().UnixNano() > item.Expiration {
+		return "", ErrKeyNotExists
+	}
+
+	return item.Value, nil
+}
+
+func (c *InMemoryCache) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	select {
+	case <-c.close:
+		return "", ErrClosed
+	case <-ctx.Done():
+		return "", ctx.Err()
+	default:
+	}
+
+	return "", nil
+}
+
+func (c *InMemoryCache) Unlock(ctx context.Context, key, token string) error {
+	select {
+	case <-c.close:
+		return ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+
+	return nil
+}
