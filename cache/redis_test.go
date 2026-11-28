@@ -87,7 +87,6 @@ func TestRedisCacheSetObject(t *testing.T) {
 
 	if err != nil {
 		t.Fatalf("Error on connect to Redis: %v", err.Error())
-		return
 	}
 	defer redisClient.Close()
 
@@ -97,18 +96,15 @@ func TestRedisCacheSetObject(t *testing.T) {
 
 	if err := setObject(redisCache, testKey, testObj); err != nil {
 		t.Fatalf("Error on setting key: %v", err.Error())
-		return
 	}
 
 	obj, err := getObject(redisCache, testKey)
 	if err != nil {
 		t.Fatalf("Error on Get object by key: %v", err.Error())
-		return
 	}
 
 	if obj != testObj {
 		t.Fatalf("Objects not equal. Got: %v, Expected: %v", obj, testObj)
-		return
 	}
 }
 
@@ -123,7 +119,6 @@ func TestLockCounter(t *testing.T) {
 
 	if err != nil {
 		t.Fatalf("Error on connect to Redis: %v", err.Error())
-		return
 	}
 	defer redisClient.Close()
 
@@ -136,7 +131,6 @@ func TestLockCounter(t *testing.T) {
 
 	if err := setObject(redisCache, testKey, testObj); err != nil {
 		t.Fatalf("Error on setting key: %v", err.Error())
-		return
 	}
 
 	wg := sync.WaitGroup{}
