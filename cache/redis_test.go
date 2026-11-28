@@ -3,12 +3,44 @@ package cache_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/XTrau/go-rate-limiter/cache"
+	"github.com/redis/go-redis/v9"
 )
+
+type redisConfig struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	DB       int
+}
+
+func getAddress(host string, port int) string {
+	return fmt.Sprintf("%v:%v", host, port)
+}
+
+func connectRedis(cfg redisConfig) (*redis.Client, error) {
+	client := redis.NewClient(&redis.Options{
+		Addr:     getAddress(cfg.Host, cfg.Port),
+		Username: cfg.Username,
+		Password: cfg.Password,
+		DB:       cfg.DB,
+	})
+
+	pingCtx, cancel := context.WithTimeout(context.Background(), time.Second*10)
+	defer cancel()
+
+	if err := client.Ping(pingCtx).Err(); err != nil {
+		return nil, err
+	}
+
+	return client, nil
+}
 
 type TestObject struct {
 	V   int       `json:"value"`
@@ -45,7 +77,7 @@ func getObject(c *cache.RedisCache, key string) (TestObject, error) {
 }
 
 func TestRedisCacheSetObject(t *testing.T) {
-	redisClient, err := cache.ConnectRedis(cache.RedisConfig{
+	redisClient, err := connectRedis(redisConfig{
 		Host:     "localhost",
 		Port:     6379,
 		Username: "default",
@@ -81,7 +113,7 @@ func TestRedisCacheSetObject(t *testing.T) {
 }
 
 func TestLockCounter(t *testing.T) {
-	redisClient, err := cache.ConnectRedis(cache.RedisConfig{
+	redisClient, err := connectRedis(redisConfig{
 		Host:     "localhost",
 		Port:     6379,
 		Username: "default",
