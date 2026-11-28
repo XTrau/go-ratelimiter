@@ -33,7 +33,7 @@ Avaliable limiter strategies:
 Install the package using go get:
 
 ```
-go get github.com/XTrau/go-rate-limiter
+go get github.com/XTrau/ratelimiter
 ```
 
 ## Quick Start

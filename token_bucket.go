@@ -1,4 +1,4 @@
-package limiter
+package ratelimiter
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/XTrau/go-rate-limiter/cache"
+	"github.com/XTrau/ratelimiter/cache"
 )
 
 const LockTTL = time.Second * 30

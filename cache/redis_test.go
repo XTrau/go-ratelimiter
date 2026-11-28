@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/XTrau/go-rate-limiter/cache"
+	"github.com/XTrau/ratelimiter/cache"
 	"github.com/redis/go-redis/v9"
 )
 

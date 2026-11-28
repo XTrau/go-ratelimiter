@@ -8,7 +8,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/XTrau/go-rate-limiter/cache"
+	"github.com/XTrau/ratelimiter/cache"
 )
 
 func TestInMemoryCache(t *testing.T) {
