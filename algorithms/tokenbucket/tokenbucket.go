@@ -34,8 +34,8 @@ func New(maxTokens int, refill float64, c storage.Storage) ratelimiter.Limiter {
 }
 
 type value struct {
-	Tokens  int       `json:"t"`
-	LastUse time.Time `json:"u"`
+	Tokens  int   `json:"t"`
+	LastUse int64 `json:"u"` // Unix-timestamp in milliseconds
 }
 
 func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost int) (bool, error) {
@@ -57,7 +57,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 	if errors.Is(err, storage.ErrKeyNotExists) {
 		val := value{
 			Tokens:  limiter.maxTokens - 1,
-			LastUse: time.Now(),
+			LastUse: time.Now().UnixMilli(),
 		}
 
 		b, err := json.Marshal(val)
@@ -82,11 +82,12 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 		return false, err
 	}
 
-	d := time.Since(val.LastUse)
-	add := int(limiter.refill * d.Seconds())
+	nowUnix := time.Now().UnixMilli()
+	d := nowUnix - val.LastUse
+	add := int(limiter.refill * float64(d) / 1000)
 
 	val.Tokens = min(val.Tokens+add, limiter.maxTokens)
-	val.LastUse = time.Now()
+	val.LastUse = nowUnix
 	allow := false
 
 	if val.Tokens >= cost {
