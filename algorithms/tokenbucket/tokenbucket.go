@@ -13,23 +13,77 @@ import (
 const LockTTL = time.Second * 30
 const KeyTTL = time.Minute * 15
 
-type genericTokenBucket struct {
-	maxTokens int
-	refill    float64
-	storage   storage.Storage
+var (
+	ErrCapacity   = errors.New("capacity must be greater than zero")
+	ErrRefillRate = errors.New("refill rate must be non-negative")
+)
+
+type Config struct {
+	// Max tokens per key.
+	Capacity int
+	// Refill tokens per second
+	RefillRate float64
 }
 
-// Returns TokenBucketLimiter.
-// Params:
-//
-// - maxTokens - max tokens on key.
-//
-// - refill - refill rate (tokens per second).
-func New(maxTokens int, refill float64, c storage.Storage) ratelimiter.Limiter {
+func (c *Config) validate() error {
+	if c.Capacity <= 0 {
+		return ErrCapacity
+	}
+
+	if c.RefillRate < 0 {
+		return ErrRefillRate
+	}
+
+	return nil
+}
+
+func New(store storage.Storage, config Config) (ratelimiter.Limiter, error) {
+	if err := config.validate(); err != nil {
+		return nil, err
+	}
+
+	if optimized, ok := store.(optimizedStorage); ok {
+		return newOptimized(optimized, config), nil
+	}
+
+	return newGeneric(store, config), nil
+}
+
+type optimizedStorage interface {
+	storage.Storage
+	storage.TokenBucketCapability
+}
+
+// Version of token bucket if storage have more optimized method.
+type optimizedTokenBucket struct {
+	capacity   int
+	refillRate float64
+	store      optimizedStorage
+}
+
+func newOptimized(store optimizedStorage, config Config) *optimizedTokenBucket {
+	return &optimizedTokenBucket{
+		capacity:   config.Capacity,
+		refillRate: config.RefillRate,
+		store:      store,
+	}
+}
+
+func (limiter *optimizedTokenBucket) Allow(ctx context.Context, key string, cost int) (bool, error) {
+	return limiter.store.AllowTokenBucket(ctx, key, cost, limiter.capacity, limiter.refillRate, time.Now())
+}
+
+type genericTokenBucket struct {
+	capacity   int
+	refillRate float64
+	store      storage.Storage
+}
+
+func newGeneric(store storage.Storage, config Config) *genericTokenBucket {
 	return &genericTokenBucket{
-		maxTokens: maxTokens,
-		refill:    refill,
-		storage:   c,
+		capacity:   config.Capacity,
+		refillRate: config.RefillRate,
+		store:      store,
 	}
 }
 
@@ -43,20 +97,20 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 		return false, ratelimiter.ErrNegCost
 	}
 
-	token, err := limiter.storage.Lock(ctx, key, LockTTL)
+	token, err := limiter.store.Lock(ctx, key, LockTTL)
 	if err != nil {
 		return false, err
 	}
-	defer limiter.storage.Unlock(ctx, key, token)
+	defer limiter.store.Unlock(ctx, key, token)
 
 	lockCtx, cancel := context.WithTimeout(ctx, LockTTL)
 	defer cancel()
 
-	v, err := limiter.storage.Get(lockCtx, key)
+	v, err := limiter.store.Get(lockCtx, key)
 
 	if errors.Is(err, storage.ErrKeyNotExists) {
 		val := value{
-			Tokens:  limiter.maxTokens - 1,
+			Tokens:  limiter.capacity - 1,
 			LastUse: time.Now().UnixMilli(),
 		}
 
@@ -65,7 +119,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 			return false, err
 		}
 
-		err = limiter.storage.Set(lockCtx, key, string(b), KeyTTL)
+		err = limiter.store.Set(lockCtx, key, string(b), KeyTTL)
 		if err != nil {
 			return false, err
 		}
@@ -84,9 +138,9 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 
 	nowUnix := time.Now().UnixMilli()
 	d := nowUnix - val.LastUse
-	add := int(limiter.refill * float64(d) / 1000)
+	add := int(limiter.refillRate * float64(d) / 1000)
 
-	val.Tokens = min(val.Tokens+add, limiter.maxTokens)
+	val.Tokens = min(val.Tokens+add, limiter.capacity)
 	val.LastUse = nowUnix
 	allow := false
 
@@ -100,7 +154,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 		return false, err
 	}
 
-	err = limiter.storage.Set(lockCtx, key, string(b), KeyTTL)
+	err = limiter.store.Set(lockCtx, key, string(b), KeyTTL)
 	if err != nil {
 		return false, err
 	}
