@@ -14,5 +14,5 @@ type Limiter interface {
 	// otherwise, it returns false.
 	//
 	// If cost is negative, it returns an error — ErrNegCost
-	Allow(ctx context.Context, key string, cost int) (bool, error)
+	Allow(ctx context.Context, key string, cost int64) (bool, error)
 }

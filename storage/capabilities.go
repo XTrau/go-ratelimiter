@@ -6,5 +6,5 @@ import (
 )
 
 type TokenBucketCapability interface {
-	AllowTokenBucket(ctx context.Context, key string, cost, capacity int, refillRate float64, now time.Time) (bool, error)
+	AllowTokenBucket(ctx context.Context, key string, cost, capacity int64, refillRate float32, ttl time.Duration) (bool, error)
 }

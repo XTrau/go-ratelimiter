@@ -17,14 +17,18 @@ const KeyTTL = time.Minute * 15
 
 var (
 	ErrCapacity   = errors.New("capacity must be greater than zero")
-	ErrRefillRate = errors.New("refill rate must be non-negative")
+	ErrRefillRate = errors.New("refill rate must be greater than zero")
 )
 
 type Config struct {
 	// Max tokens per key.
-	Capacity int
+	Capacity int64
 	// Refill tokens per second
-	RefillRate float64
+	RefillRate float32
+}
+
+func (c *Config) keyTTL() time.Duration {
+	return time.Duration(1.0+float32(c.Capacity)/c.RefillRate) * time.Second
 }
 
 func (c *Config) validate() error {
@@ -32,7 +36,7 @@ func (c *Config) validate() error {
 		return ErrCapacity
 	}
 
-	if c.RefillRate < 0 {
+	if c.RefillRate <= 0 {
 		return ErrRefillRate
 	}
 
@@ -58,8 +62,9 @@ type optimizedStorage interface {
 
 // Version of token bucket if storage have more optimized method.
 type optimizedTokenBucket struct {
-	capacity   int
-	refillRate float64
+	capacity   int64
+	refillRate float32
+	keyTTL     time.Duration
 	store      optimizedStorage
 }
 
@@ -67,11 +72,12 @@ func newOptimized(store optimizedStorage, config Config) *optimizedTokenBucket {
 	return &optimizedTokenBucket{
 		capacity:   config.Capacity,
 		refillRate: config.RefillRate,
+		keyTTL:     config.keyTTL(),
 		store:      store,
 	}
 }
 
-func (limiter *optimizedTokenBucket) Allow(ctx context.Context, key string, cost int) (bool, error) {
+func (limiter *optimizedTokenBucket) Allow(ctx context.Context, key string, cost int64) (bool, error) {
 	if cost < 0 {
 		return false, ratelimiter.ErrNegCost
 	}
@@ -80,12 +86,13 @@ func (limiter *optimizedTokenBucket) Allow(ctx context.Context, key string, cost
 		return false, nil
 	}
 
-	return limiter.store.AllowTokenBucket(ctx, key, cost, limiter.capacity, limiter.refillRate, time.Now())
+	return limiter.store.AllowTokenBucket(ctx, key, cost, limiter.capacity, limiter.refillRate, limiter.keyTTL)
 }
 
 type genericTokenBucket struct {
-	capacity   int
-	refillRate float64
+	capacity   int64
+	refillRate float32
+	keyTTL     time.Duration
 	store      storage.Storage
 }
 
@@ -93,16 +100,17 @@ func newGeneric(store storage.Storage, config Config) *genericTokenBucket {
 	return &genericTokenBucket{
 		capacity:   config.Capacity,
 		refillRate: config.RefillRate,
+		keyTTL:     config.keyTTL(),
 		store:      store,
 	}
 }
 
 type value struct {
-	Tokens  float64 `json:"t"`
+	Tokens  float32 `json:"t"`
 	LastUse int64   `json:"u"` // Unix-timestamp in milliseconds
 }
 
-func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost int) (bool, error) {
+func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost int64) (bool, error) {
 	if cost < 0 {
 		return false, ratelimiter.ErrNegCost
 	}
@@ -124,7 +132,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 
 	if errors.Is(err, storage.ErrKeyNotExists) {
 		val := value{
-			Tokens:  float64(limiter.capacity - cost),
+			Tokens:  float32(limiter.capacity - cost),
 			LastUse: time.Now().UnixMilli(),
 		}
 
@@ -152,14 +160,14 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 
 	nowUnix := time.Now().UnixMilli()
 	delta := nowUnix - val.LastUse
-	add := limiter.refillRate * float64(delta) / 1000
+	add := limiter.refillRate * float32(delta) / 1000
 
-	val.Tokens = min(val.Tokens+add, float64(limiter.capacity))
+	val.Tokens = min(val.Tokens+add, float32(limiter.capacity))
 	val.LastUse = nowUnix
 	allow := false
 
-	if val.Tokens >= float64(cost) {
-		val.Tokens -= float64(cost)
+	if val.Tokens >= float32(cost) {
+		val.Tokens -= float32(cost)
 		allow = true
 	}
 
