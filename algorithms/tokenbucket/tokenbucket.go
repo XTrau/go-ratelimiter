@@ -97,6 +97,10 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 		return false, ratelimiter.ErrNegCost
 	}
 
+	if cost > limiter.capacity {
+		return false, nil
+	}
+
 	token, err := limiter.store.Lock(ctx, key, LockTTL)
 	if err != nil {
 		return false, err
@@ -110,7 +114,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 
 	if errors.Is(err, storage.ErrKeyNotExists) {
 		val := value{
-			Tokens:  limiter.capacity - 1,
+			Tokens:  limiter.capacity - cost,
 			LastUse: time.Now().UnixMilli(),
 		}
 
