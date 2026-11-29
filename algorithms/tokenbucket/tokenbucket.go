@@ -12,12 +12,10 @@ import (
 
 const LockTTL = time.Second * 30
 
-// TODO: Calculate max key ttl by refill rate and capacity
-const KeyTTL = time.Minute * 15
-
 var (
-	ErrCapacity   = errors.New("capacity must be greater than zero")
-	ErrRefillRate = errors.New("refill rate must be greater than zero")
+	ErrCapacity      = errors.New("capacity must be greater than zero")
+	ErrSmallCapacity = errors.New("capacity is too small for that cost")
+	ErrRefillRate    = errors.New("refill rate must be greater than zero")
 )
 
 type Config struct {
@@ -83,7 +81,7 @@ func (limiter *optimizedTokenBucket) Allow(ctx context.Context, key string, cost
 	}
 
 	if cost > limiter.capacity {
-		return false, nil
+		return false, ErrSmallCapacity
 	}
 
 	return limiter.store.AllowTokenBucket(ctx, key, cost, limiter.capacity, limiter.refillRate, limiter.keyTTL)
@@ -116,7 +114,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 	}
 
 	if cost > limiter.capacity {
-		return false, nil
+		return false, ErrSmallCapacity
 	}
 
 	token, err := limiter.store.Lock(ctx, key, LockTTL)
@@ -141,7 +139,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 			return false, err
 		}
 
-		err = limiter.store.Set(lockCtx, key, string(b), KeyTTL)
+		err = limiter.store.Set(lockCtx, key, string(b), limiter.keyTTL)
 		if err != nil {
 			return false, err
 		}
@@ -176,7 +174,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 		return false, err
 	}
 
-	err = limiter.store.Set(lockCtx, key, string(b), KeyTTL)
+	err = limiter.store.Set(lockCtx, key, string(b), limiter.keyTTL)
 	if err != nil {
 		return false, err
 	}
