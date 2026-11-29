@@ -10,6 +10,7 @@ import (
 
 	"github.com/XTrau/ratelimiter/storage/redis"
 	goredis "github.com/redis/go-redis/v9"
+	"github.com/stretchr/testify/require"
 )
 
 type redisConfig struct {
@@ -85,27 +86,21 @@ func TestRedisCacheSetObject(t *testing.T) {
 		DB:       1,
 	})
 
-	if err != nil {
-		t.Fatalf("Error on connect to Redis: %v", err.Error())
-	}
+	require.NoError(t, err)
+
 	defer redisClient.Close()
 
 	redisCache := redis.NewStorage(redisClient)
 	testKey := "test_set_object"
 	testObj := TestObject{V: 5, Str: "4545"}
 
-	if err := setObject(redisCache, testKey, testObj); err != nil {
-		t.Fatalf("Error on setting key: %v", err.Error())
-	}
+	err = setObject(redisCache, testKey, testObj)
+	require.NoError(t, err)
 
 	obj, err := getObject(redisCache, testKey)
-	if err != nil {
-		t.Fatalf("Error on Get object by key: %v", err.Error())
-	}
+	require.NoError(t, err)
 
-	if obj != testObj {
-		t.Fatalf("Objects not equal. Got: %v, Expected: %v", obj, testObj)
-	}
+	require.Equal(t, testObj, obj)
 }
 
 func TestLockCounter(t *testing.T) {
@@ -117,9 +112,7 @@ func TestLockCounter(t *testing.T) {
 		DB:       1,
 	})
 
-	if err != nil {
-		t.Fatalf("Error on connect to Redis: %v", err.Error())
-	}
+	require.NoError(t, err)
 	defer redisClient.Close()
 
 	redisCache := redis.NewStorage(redisClient)
@@ -129,45 +122,30 @@ func TestLockCounter(t *testing.T) {
 	testObj := TestObject{V: 5}
 	expected := TestObject{V: testObj.V - workers}
 
-	if err := setObject(redisCache, testKey, testObj); err != nil {
-		t.Fatalf("Error on setting key: %v", err.Error())
-	}
+	err = setObject(redisCache, testKey, testObj)
+	require.NoError(t, err)
 
 	wg := sync.WaitGroup{}
 
 	for range workers {
 		wg.Go(func() {
 			token, err := redisCache.Lock(context.Background(), testKey, time.Minute)
-			if err != nil {
-				t.Logf("Error on lock: %v", err.Error())
-				return
-			}
+			require.NoError(t, err)
 			defer redisCache.Unlock(context.Background(), testKey, token)
 
 			obj, err := getObject(redisCache, testKey)
-			if err != nil {
-				t.Logf("Error on getObject: %v", err.Error())
-				return
-			}
+			require.NoError(t, err)
 
 			obj.V--
 
-			if err := setObject(redisCache, testKey, obj); err != nil {
-				t.Logf("Error on setObject: %v", err.Error())
-				return
-			}
+			err = setObject(redisCache, testKey, obj)
+			require.NoError(t, err)
 		})
 	}
 	wg.Wait()
 
 	obj, err := getObject(redisCache, testKey)
-	if err != nil {
-		t.Fatalf("Error on getObject: %v", err.Error())
-		return
-	}
+	require.NoError(t, err)
 
-	if obj != expected {
-		t.Fatalf("Bad value of Object: %v, expected: %v", obj, expected)
-		return
-	}
+	require.Equal(t, expected, obj)
 }
