@@ -11,6 +11,8 @@ import (
 )
 
 const LockTTL = time.Second * 30
+
+// TODO: Calculate max key ttl by refill rate and capacity
 const KeyTTL = time.Minute * 15
 
 var (
@@ -70,6 +72,14 @@ func newOptimized(store optimizedStorage, config Config) *optimizedTokenBucket {
 }
 
 func (limiter *optimizedTokenBucket) Allow(ctx context.Context, key string, cost int) (bool, error) {
+	if cost < 0 {
+		return false, ratelimiter.ErrNegCost
+	}
+
+	if cost > limiter.capacity {
+		return false, nil
+	}
+
 	return limiter.store.AllowTokenBucket(ctx, key, cost, limiter.capacity, limiter.refillRate, time.Now())
 }
 
@@ -88,8 +98,8 @@ func newGeneric(store storage.Storage, config Config) *genericTokenBucket {
 }
 
 type value struct {
-	Tokens  int   `json:"t"`
-	LastUse int64 `json:"u"` // Unix-timestamp in milliseconds
+	Tokens  float64 `json:"t"`
+	LastUse int64   `json:"u"` // Unix-timestamp in milliseconds
 }
 
 func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost int) (bool, error) {
@@ -114,7 +124,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 
 	if errors.Is(err, storage.ErrKeyNotExists) {
 		val := value{
-			Tokens:  limiter.capacity - cost,
+			Tokens:  float64(limiter.capacity - cost),
 			LastUse: time.Now().UnixMilli(),
 		}
 
@@ -141,15 +151,15 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 	}
 
 	nowUnix := time.Now().UnixMilli()
-	d := nowUnix - val.LastUse
-	add := int(limiter.refillRate * float64(d) / 1000)
+	delta := nowUnix - val.LastUse
+	add := limiter.refillRate * float64(delta) / 1000
 
-	val.Tokens = min(val.Tokens+add, limiter.capacity)
+	val.Tokens = min(val.Tokens+add, float64(limiter.capacity))
 	val.LastUse = nowUnix
 	allow := false
 
-	if val.Tokens >= cost {
-		val.Tokens -= cost
+	if val.Tokens >= float64(cost) {
+		val.Tokens -= float64(cost)
 		allow = true
 	}
 
