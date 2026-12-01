@@ -3,8 +3,11 @@ package memory
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math/rand"
 	"sync"
 	"time"
+	"uuid"
 
 	"github.com/XTrau/ratelimiter/storage"
 )
@@ -16,11 +19,19 @@ type cacheItem struct {
 	Expiration int64 // Unix-timestamp in nanoseconds
 }
 
+type lockValue struct {
+	token      string
+	expiration int64 // Unix-timestamp in nanoseconds
+}
+
 // Implements storage.Storage.
 type InMemoryStorage struct {
-	items map[string]cacheItem
-	mu    sync.RWMutex
-	close chan struct{}
+	items   map[string]*cacheItem
+	muItems sync.RWMutex
+	close   chan struct{}
+
+	lock   map[string]*lockValue
+	muLock sync.Mutex
 }
 
 // NewStorage - returns InMemoryStorage.
@@ -30,7 +41,7 @@ type InMemoryStorage struct {
 // Cleanup is running in gorutine, call Close() method to prevent gorutine leak.
 func NewStorage(cleanupInterval time.Duration) *InMemoryStorage {
 	cache := &InMemoryStorage{
-		items: make(map[string]cacheItem),
+		items: make(map[string]*cacheItem),
 		close: make(chan struct{}),
 	}
 	go cache.loop(cleanupInterval)
@@ -54,13 +65,21 @@ func (c *InMemoryStorage) loop(cleanupInterval time.Duration) {
 }
 
 func (c *InMemoryStorage) cleanup() {
-	c.mu.Lock()
+	c.muItems.Lock()
 	for k, item := range c.items {
 		if item.Expiration > 0 && time.Now().UnixNano() > item.Expiration {
 			delete(c.items, k)
 		}
 	}
-	c.mu.Unlock()
+	c.muItems.Unlock()
+
+	c.muLock.Lock()
+	for k, lock := range c.lock {
+		if time.Now().UnixNano() > lock.expiration {
+			delete(c.lock, k)
+		}
+	}
+	c.muLock.Unlock()
 }
 
 func (c *InMemoryStorage) Close() error {
@@ -71,9 +90,9 @@ func (c *InMemoryStorage) Close() error {
 	}
 
 	close(c.close)
-	c.mu.Lock()
+	c.muItems.Lock()
 	c.items = nil // free memory by garbage collector
-	c.mu.Unlock()
+	c.muItems.Unlock()
 	return nil
 }
 
@@ -91,9 +110,9 @@ func (c *InMemoryStorage) Set(ctx context.Context, key, value string, ttl time.D
 		expiration = time.Now().Add(ttl).UnixNano()
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.items[key] = cacheItem{Value: value, Expiration: expiration}
+	c.muItems.Lock()
+	defer c.muItems.Unlock()
+	c.items[key] = &cacheItem{Value: value, Expiration: expiration}
 	return nil
 }
 
@@ -106,8 +125,8 @@ func (c *InMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 	default:
 	}
 
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.muItems.RLock()
+	defer c.muItems.RUnlock()
 
 	item, ok := c.items[key]
 	if !ok {
@@ -121,26 +140,66 @@ func (c *InMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 	return item.Value, nil
 }
 
-func (c *InMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	select {
-	case <-c.close:
-		return "", ErrClosed
-	case <-ctx.Done():
-		return "", ctx.Err()
-	default:
-	}
+func (c *InMemoryStorage) lockKey(key string) string {
+	return fmt.Sprintf("lock:%s", key)
+}
 
-	return "", nil
+func (c *InMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	token := uuid.New().String()
+	lockKey := c.lockKey(key)
+
+	ticker := time.NewTicker(time.Millisecond + time.Microsecond*time.Duration(rand.Intn(1000)))
+
+	for {
+		t := time.Now().UnixNano()
+
+		c.muLock.Lock()
+		v, ok := c.lock[lockKey]
+
+		if !ok {
+			v = &lockValue{}
+			c.lock[lockKey] = v
+		}
+
+		var acquired bool
+		if v.expiration < t {
+			v.expiration = t
+			v.token = token
+			acquired = true
+		}
+
+		c.muLock.Unlock()
+
+		if acquired {
+			return token, nil
+		}
+
+		select {
+		case <-c.close:
+			return "", ErrClosed
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-ticker.C:
+		}
+	}
 }
 
 func (c *InMemoryStorage) Unlock(ctx context.Context, key, token string) error {
-	select {
-	case <-c.close:
-		return ErrClosed
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
+	lockKey := c.lockKey(key)
+
+	c.muLock.Lock()
+	v, ok := c.lock[lockKey]
+	if !ok {
+		return storage.ErrLockOwner
 	}
+
+	if v.token != token {
+		return storage.ErrLockOwner
+	}
+
+	v.token = ""
+	v.expiration = 0
+	c.muLock.Unlock()
 
 	return nil
 }

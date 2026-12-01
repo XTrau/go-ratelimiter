@@ -54,3 +54,7 @@ func TestInMemoryCacheExpiredValues(t *testing.T) {
 	_, err := c.Get(context.Background(), key)
 	require.ErrorIs(t, err, storage.ErrKeyNotExists)
 }
+
+func TestInMemoryCacheLock(t *testing.T) {
+
+}

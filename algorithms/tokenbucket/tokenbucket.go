@@ -21,7 +21,7 @@ var (
 type Config struct {
 	// Max tokens per key.
 	Capacity int64
-	// Refill tokens per second
+	// Tokens refill per second.
 	RefillRate float32
 }
 
@@ -41,7 +41,10 @@ func (c *Config) validate() error {
 	return nil
 }
 
-func New(store storage.Storage, config Config) (ratelimiter.Limiter, error) {
+// Returns Token Bucket Limiter.
+//
+// Possibly errors on incorrect config: ErrCapacity, ErrRefillRate.
+func New(store storage.LockerStorage, config Config) (ratelimiter.Limiter, error) {
 	if err := config.validate(); err != nil {
 		return nil, err
 	}
@@ -54,11 +57,11 @@ func New(store storage.Storage, config Config) (ratelimiter.Limiter, error) {
 }
 
 type optimizedStorage interface {
-	storage.Storage
+	storage.LockerStorage
 	storage.TokenBucketCapability
 }
 
-// Version of token bucket if storage have more optimized method.
+// Version of token bucket where storage have optimized method.
 type optimizedTokenBucket struct {
 	capacity   int64
 	refillRate float32
@@ -91,10 +94,10 @@ type genericTokenBucket struct {
 	capacity   int64
 	refillRate float32
 	keyTTL     time.Duration
-	store      storage.Storage
+	store      storage.LockerStorage
 }
 
-func newGeneric(store storage.Storage, config Config) *genericTokenBucket {
+func newGeneric(store storage.LockerStorage, config Config) *genericTokenBucket {
 	return &genericTokenBucket{
 		capacity:   config.Capacity,
 		refillRate: config.RefillRate,
