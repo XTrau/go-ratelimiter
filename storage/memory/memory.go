@@ -16,12 +16,12 @@ var ErrClosed = errors.New("cache closed")
 
 type cacheItem struct {
 	Value      string
-	Expiration int64 // Unix-timestamp in nanoseconds
+	Expiration int64 // Unix-timestamp in microseconds
 }
 
 type lockValue struct {
 	token      string
-	expiration int64 // Unix-timestamp in nanoseconds
+	expiration int64 // Unix-timestamp in microseconds
 }
 
 // Implements storage.Storage.
@@ -67,7 +67,7 @@ func (c *InMemoryStorage) loop(cleanupInterval time.Duration) {
 func (c *InMemoryStorage) cleanup() {
 	c.muItems.Lock()
 	for k, item := range c.items {
-		if item.Expiration > 0 && time.Now().UnixNano() > item.Expiration {
+		if item.Expiration > 0 && time.Now().UnixMicro() > item.Expiration {
 			delete(c.items, k)
 		}
 	}
@@ -75,7 +75,7 @@ func (c *InMemoryStorage) cleanup() {
 
 	c.muLock.Lock()
 	for k, lock := range c.lock {
-		if time.Now().UnixNano() > lock.expiration {
+		if time.Now().UnixMicro() > lock.expiration {
 			delete(c.lock, k)
 		}
 	}
@@ -107,7 +107,7 @@ func (c *InMemoryStorage) Set(ctx context.Context, key, value string, ttl time.D
 
 	var expiration int64
 	if ttl > 0 {
-		expiration = time.Now().Add(ttl).UnixNano()
+		expiration = time.Now().Add(ttl).UnixMicro()
 	}
 
 	c.muItems.Lock()
@@ -133,7 +133,7 @@ func (c *InMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 		return "", storage.ErrKeyNotExists
 	}
 
-	if item.Expiration > 0 && time.Now().UnixNano() > item.Expiration {
+	if item.Expiration > 0 && time.Now().UnixMicro() > item.Expiration {
 		return "", storage.ErrKeyNotExists
 	}
 
@@ -151,7 +151,7 @@ func (c *InMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duratio
 	ticker := time.NewTicker(time.Millisecond + time.Microsecond*time.Duration(rand.Intn(1000)))
 
 	for {
-		t := time.Now().UnixNano()
+		t := time.Now().UnixMicro()
 
 		c.muLock.Lock()
 		v, ok := c.lock[lockKey]
