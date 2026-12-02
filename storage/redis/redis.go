@@ -9,7 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/XTrau/ratelimiter/storage"
+	"github.com/XTrau/go-ratelimiter/storage"
 	goredis "github.com/redis/go-redis/v9"
 )
 

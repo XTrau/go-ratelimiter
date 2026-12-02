@@ -3,7 +3,7 @@ package middlewares
 import (
 	"net/http"
 
-	"github.com/XTrau/ratelimiter"
+	"github.com/XTrau/go-ratelimiter"
 )
 
 func LimiterMiddleware(h http.Handler, l ratelimiter.Limiter) http.Handler {

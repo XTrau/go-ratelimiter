@@ -1,4 +1,4 @@
-module github.com/XTrau/ratelimiter
+module github.com/XTrau/go-ratelimiter
 
 go 1.27.1
 

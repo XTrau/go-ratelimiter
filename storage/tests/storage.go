@@ -3,7 +3,7 @@ package tests
 import (
 	"testing"
 
-	"github.com/XTrau/ratelimiter/storage"
+	"github.com/XTrau/go-ratelimiter/storage"
 	"github.com/stretchr/testify/require"
 )
 

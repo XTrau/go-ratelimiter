@@ -10,7 +10,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/XTrau/ratelimiter/storage"
+	"github.com/XTrau/go-ratelimiter/storage"
 )
 
 var ErrClosed = errors.New("cache closed")

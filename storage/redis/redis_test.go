@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/XTrau/ratelimiter/storage/redis"
-	"github.com/XTrau/ratelimiter/storage/tests"
+	"github.com/XTrau/go-ratelimiter/storage/redis"
+	"github.com/XTrau/go-ratelimiter/storage/tests"
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )

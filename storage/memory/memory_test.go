@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/XTrau/ratelimiter/storage"
-	"github.com/XTrau/ratelimiter/storage/memory"
-	"github.com/XTrau/ratelimiter/storage/tests"
+	"github.com/XTrau/go-ratelimiter/storage"
+	"github.com/XTrau/go-ratelimiter/storage/memory"
+	"github.com/XTrau/go-ratelimiter/storage/tests"
 	"github.com/stretchr/testify/require"
 )
 

@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/XTrau/ratelimiter"
-	"github.com/XTrau/ratelimiter/storage"
+	"github.com/XTrau/go-ratelimiter"
+	"github.com/XTrau/go-ratelimiter/storage"
 )
 
 const LockTTL = time.Second * 30
