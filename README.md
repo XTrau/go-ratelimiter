@@ -1,16 +1,24 @@
-# Distributed Rate Limiter
+# Go Rate Limiter
 
-Go package for rate limiting in distributed systems.
+Go module for rate limiting in distributed systems.
 
-## Features
+The module provides a unified interface for various data storage backends and rate-limiting algorithms.
+Simply choose and use the storage option and algorithm that your needs.
 
-The package provides a unified interface for different storage backends and rate-limiting algorithms.
-Just choice and use required storage and algorithm.
+## Use Cases
+
+- API request throttling.
+- Per-user and per-IP rate limiting.
+- Protecting services from excessive traffic.
+- Controlling access to expensive operations.
+- Distributed request quotas across application instances.
+
+## Features 
 
 Avaliable storage backends:
 
 - [X] InMemory (local, not distributed)
-- [x] Redis (>= 6.0)
+- [x] Redis (>= 6.0, using module "github.com/redis/go-redis/v9")
 - [ ] Memcached
 
 Avaliable limiter strategies:
@@ -20,13 +28,6 @@ Avaliable limiter strategies:
 - [x] Token Bucket
 - [ ] Leaky Bucket
 
-## Use Cases
-
-- API request throttling.
-- Per-user and per-IP rate limiting.
-- Protecting services from excessive traffic.
-- Controlling access to expensive operations.
-- Distributed request quotas across application instances.
 
 ## Installation
 
@@ -37,6 +38,37 @@ go get github.com/XTrau/ratelimiter
 ```
 
 ## Quick Start
+
+```go
+
+import (
+	"github.com/XTrau/go-ratelimiter/storage/memory"
+	"github.com/XTrau/go-ratelimiter/limiters/tokenbucket"
+)
+
+func main() {
+	// Create storage
+	store := memory.NewStorage(0) 
+	
+	// Create limiter
+	limiter := tokenbucket.New(store, tokenbucket.Config{
+		Capacity: 10,
+		RefillRate: 5,
+	}) 
+
+	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		// Use limiter
+		allowed := limiter.Allow(ctx, r.RemoteAddr, 1)
+		if !allowed {
+			http.Error(w, http.StatusText(http.StatusTooManyRequests), http.StatusTooManyRequests)
+			return
+		}
+		// ...
+	})
+
+	// ...
+}
+```
 
 ## Requirements
 
