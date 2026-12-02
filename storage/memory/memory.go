@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"strings"
 	"sync"
 	"time"
 	"uuid"
@@ -96,26 +97,6 @@ func (c *InMemoryStorage) Close() error {
 	return nil
 }
 
-func (c *InMemoryStorage) Set(ctx context.Context, key, value string, ttl time.Duration) error {
-	select {
-	case <-c.close:
-		return ErrClosed
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-	}
-
-	var expiration int64
-	if ttl > 0 {
-		expiration = time.Now().Add(ttl).UnixMicro()
-	}
-
-	c.muItems.Lock()
-	defer c.muItems.Unlock()
-	c.items[key] = &cacheItem{Value: value, Expiration: expiration}
-	return nil
-}
-
 func (c *InMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 	select {
 	case <-c.close:
@@ -123,6 +104,10 @@ func (c *InMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 	case <-ctx.Done():
 		return "", ctx.Err()
 	default:
+	}
+
+	if c.isLockKey(key) {
+		return "", storage.ErrLockKey
 	}
 
 	c.muItems.RLock()
@@ -140,8 +125,48 @@ func (c *InMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 	return item.Value, nil
 }
 
+func (c *InMemoryStorage) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	select {
+	case <-c.close:
+		return ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+
+	if c.isLockKey(key) {
+		return storage.ErrLockKey
+	}
+
+	var expiration int64
+	if ttl > 0 {
+		expiration = time.Now().Add(ttl).UnixMicro()
+	}
+
+	c.muItems.Lock()
+	defer c.muItems.Unlock()
+	c.items[key] = &cacheItem{Value: value, Expiration: expiration}
+	return nil
+}
+
+func (c *InMemoryStorage) Delete(ctx context.Context, key string) error {
+	if c.isLockKey(key) {
+		return storage.ErrLockKey
+	}
+
+	c.muItems.Lock()
+	delete(c.items, key)
+	c.muItems.Unlock()
+
+	return nil
+}
+
 func (c *InMemoryStorage) lockKey(key string) string {
 	return fmt.Sprintf("lock:%s", key)
+}
+
+func (c *InMemoryStorage) isLockKey(key string) bool {
+	return strings.HasPrefix(key, "lock:")
 }
 
 func (c *InMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {

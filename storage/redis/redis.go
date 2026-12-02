@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"strings"
 	"time"
 	"uuid"
 
@@ -26,8 +27,46 @@ func NewStorage(client *goredis.Client) *RedisStorage {
 	}
 }
 
+func (c *RedisStorage) Get(ctx context.Context, key string) (string, error) {
+	if c.isLockKey(key) {
+		return "", storage.ErrLockKey
+	}
+
+	v, err := c.client.Get(ctx, key).Result()
+
+	if err != nil && errors.Is(err, goredis.Nil) {
+		return "", storage.ErrKeyNotExists
+	}
+
+	return v, err
+}
+
+func (c *RedisStorage) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	if c.isLockKey(key) {
+		return storage.ErrLockKey
+	}
+
+	err := c.client.Set(ctx, key, value, ttl).Err()
+
+	return err
+}
+
+func (c *RedisStorage) Delete(ctx context.Context, key string) error {
+	if c.isLockKey(key) {
+		return storage.ErrLockKey
+	}
+
+	err := c.client.Del(ctx, key).Err()
+
+	return err
+}
+
 func (c *RedisStorage) lockKey(key string) string {
 	return fmt.Sprintf("lock:%s", key)
+}
+
+func (c *RedisStorage) isLockKey(key string) bool {
+	return strings.HasPrefix(key, "lock:")
 }
 
 func (c *RedisStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
@@ -83,18 +122,4 @@ func (c *RedisStorage) Unlock(ctx context.Context, key, token string) error {
 	}
 
 	return nil
-}
-
-func (c *RedisStorage) Get(ctx context.Context, key string) (string, error) {
-	v, err := c.client.Get(ctx, key).Result()
-
-	if err != nil && errors.Is(err, goredis.Nil) {
-		return "", storage.ErrKeyNotExists
-	}
-
-	return v, err
-}
-
-func (c *RedisStorage) Set(ctx context.Context, key, value string, ttl time.Duration) error {
-	return c.client.Set(ctx, key, value, ttl).Err()
 }

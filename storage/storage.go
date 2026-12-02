@@ -9,19 +9,28 @@ import (
 var (
 	ErrLockOwner    = errors.New("lock is not owned by this instance")
 	ErrKeyNotExists = errors.New("key not exists")
+	ErrLockKey      = errors.New("key for lock not availiable for operations")
 )
 
 type Storage interface {
 	// Returns value by key.
 	//
 	// If key not found returns storage.ErrKeyNotExists.
+	// if key uses for Lock, returns storage.ErrLockKey
 	Get(ctx context.Context, key string) (string, error)
 
 	// Set value by key. if the key already exists, it overwrites the existing value.
 	//
 	// ttl - key lifetime.
 	// Zero ttl means the key has no expiration time.
+	// if key uses for Lock, returns storage.ErrLockKey
 	Set(ctx context.Context, key, value string, ttl time.Duration) error
+
+	// Delete key from storage.
+	//
+	// If key not exists returns storage.ErrKeyNotExists.
+	// if key uses for Lock, returns storage.ErrLockKey
+	Delete(ctx context.Context, key string) error
 
 	// Lock the key for TTL. If the key is locked,
 	// the method will wait until the key becomes available.
