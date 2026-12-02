@@ -25,7 +25,8 @@ type Storage interface {
 }
 
 type Locker interface {
-	// Lock the key for TTL.
+	// Lock the key for TTL. If the key is locked,
+	// the method will wait until the key becomes available.
 	//
 	// Returns token to unlock key.
 	// Zero ttl means that the block is removed instantly.
