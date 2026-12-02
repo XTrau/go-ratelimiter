@@ -22,9 +22,7 @@ type Storage interface {
 	// ttl - key lifetime.
 	// Zero ttl means the key has no expiration time.
 	Set(ctx context.Context, key, value string, ttl time.Duration) error
-}
 
-type Locker interface {
 	// Lock the key for TTL. If the key is locked,
 	// the method will wait until the key becomes available.
 	//
@@ -38,9 +36,4 @@ type Locker interface {
 	// It is possible that the blocked token lock key has expired and could not be found (ttl param on Lock);
 	// in this case, storage.LockOwnerErr will also be returned.
 	Unlock(ctx context.Context, key, token string) error
-}
-
-type LockerStorage interface {
-	Storage
-	Locker
 }
