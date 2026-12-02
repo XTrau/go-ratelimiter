@@ -7,33 +7,15 @@ import (
 
 	"github.com/XTrau/ratelimiter/storage"
 	"github.com/XTrau/ratelimiter/storage/memory"
+	"github.com/XTrau/ratelimiter/storage/tests"
 	"github.com/stretchr/testify/require"
 )
 
-func TestInMemoryCache(t *testing.T) {
-	c := memory.NewStorage(0)
-	defer c.Close()
-
-	testMap := map[string]string{
-		"test":  "",
-		"1":     "fs",
-		"sidgj": "95894",
-		"key":   "value",
-	}
-
-	for k, v := range testMap {
-		err := c.Set(context.Background(), k, v, 0)
-		require.NoError(t, err)
-	}
-
-	for k, expected := range testMap {
-		v, err := c.Get(context.Background(), k)
-		require.NoError(t, err)
-		require.EqualValues(t, expected, v)
-	}
+func TestInMemoryStorage(t *testing.T) {
+	tests.TestStorage(t, memory.NewStorage(0))
 }
 
-func TestInMemoryCacheClose(t *testing.T) {
+func TestInMemoryStorageClose(t *testing.T) {
 	c := memory.NewStorage(0)
 	err := c.Close()
 	require.NoError(t, err)
@@ -41,7 +23,7 @@ func TestInMemoryCacheClose(t *testing.T) {
 	require.ErrorIs(t, err, memory.ErrClosed)
 }
 
-func TestInMemoryCacheExpiredValues(t *testing.T) {
+func TestInMemoryStorageExpiredValues(t *testing.T) {
 	c := memory.NewStorage(0)
 	defer c.Close()
 
@@ -53,8 +35,4 @@ func TestInMemoryCacheExpiredValues(t *testing.T) {
 
 	_, err := c.Get(context.Background(), key)
 	require.ErrorIs(t, err, storage.ErrKeyNotExists)
-}
-
-func TestInMemoryCacheLock(t *testing.T) {
-
 }

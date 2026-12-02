@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/XTrau/ratelimiter/storage/redis"
+	"github.com/XTrau/ratelimiter/storage/tests"
 	goredis "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )
@@ -77,7 +78,7 @@ func getObject(c *redis.RedisStorage, key string) (TestObject, error) {
 	return obj, nil
 }
 
-func TestRedisCacheSetObject(t *testing.T) {
+func TestRedisStorage(t *testing.T) {
 	redisClient, err := connectRedis(redisConfig{
 		Host:     "localhost",
 		Port:     6379,
@@ -85,22 +86,20 @@ func TestRedisCacheSetObject(t *testing.T) {
 		Password: "",
 		DB:       1,
 	})
-
-	require.NoError(t, err)
-
+	if err != nil {
+		t.Skipf("Error on connect to redis: %v", err.Error())
+	}
 	defer redisClient.Close()
 
-	redisCache := redis.NewStorage(redisClient)
-	testKey := "test_set_object"
-	testObj := TestObject{V: 5, Str: "4545"}
+	t.Log("Clearing redis db...")
+	err = redisClient.FlushDB(t.Context()).Err()
+	if err != nil {
+		t.Skipf("Error on clearing redis db: %v", err.Error())
+	}
+	t.Log("DB Cleared!")
 
-	err = setObject(redisCache, testKey, testObj)
-	require.NoError(t, err)
-
-	obj, err := getObject(redisCache, testKey)
-	require.NoError(t, err)
-
-	require.Equal(t, testObj, obj)
+	s := redis.NewStorage(redisClient)
+	tests.TestStorage(t, s)
 }
 
 func TestLockCounter(t *testing.T) {
