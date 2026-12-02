@@ -56,7 +56,16 @@ func (c *RedisStorage) Delete(ctx context.Context, key string) error {
 		return storage.ErrLockKey
 	}
 
-	err := c.client.Del(ctx, key).Err()
+	v, err := c.client.Exists(ctx, key).Result()
+	if err != nil {
+		return err
+	}
+
+	if v == 0 {
+		return storage.ErrKeyNotExists
+	}
+
+	err = c.client.Del(ctx, key).Err()
 
 	return err
 }

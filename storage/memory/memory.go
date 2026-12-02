@@ -155,8 +155,11 @@ func (c *InMemoryStorage) Delete(ctx context.Context, key string) error {
 	}
 
 	c.muItems.Lock()
+	defer c.muItems.Unlock()
+	if _, ok := c.items[key]; !ok {
+		return storage.ErrKeyNotExists
+	}
 	delete(c.items, key)
-	c.muItems.Unlock()
 
 	return nil
 }
