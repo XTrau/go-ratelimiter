@@ -51,10 +51,13 @@ func main() {
 	store := memory.NewStorage(0) 
 	
 	// Create limiter
-	limiter := tokenbucket.New(store, tokenbucket.Config{
+	limiter, err := tokenbucket.New(store, tokenbucket.Config{
 		Capacity: 10,
 		RefillRate: 5,
-	}) 
+	})
+	if err != nil {
+		// limiter creation error (bad config, no connection, etc.)
+	}
 
 	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// Use limiter
