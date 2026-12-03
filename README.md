@@ -23,7 +23,7 @@ Avaliable storage backends:
 
 Avaliable limiter strategies:
 
-- [ ] Fixed Window
+- [x] Fixed Window
 - [ ] Sliding Window
 - [x] Token Bucket
 - [ ] Leaky Bucket
