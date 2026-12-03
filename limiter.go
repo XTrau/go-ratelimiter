@@ -5,7 +5,10 @@ import (
 	"errors"
 )
 
-var ErrNegCost = errors.New("Negative cost on Allow limiter")
+var (
+	ErrNegCost       = errors.New("Negative cost on Allow limiter")
+	ErrSmallCapacity = errors.New("capacity is too small for that cost")
+)
 
 type Limiter interface {
 	// Checks whether the key has the required number of tokens (cost).

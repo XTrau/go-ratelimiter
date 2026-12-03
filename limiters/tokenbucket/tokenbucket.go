@@ -10,12 +10,11 @@ import (
 	"github.com/XTrau/go-ratelimiter/storage"
 )
 
-const LockTTL = time.Second * 30
+const LockTTL = time.Minute
 
 var (
-	ErrCapacity      = errors.New("capacity must be greater than zero")
-	ErrSmallCapacity = errors.New("capacity is too small for that cost")
-	ErrRefillRate    = errors.New("refill rate must be greater than zero")
+	ErrCapacity   = errors.New("capacity must be greater than zero")
+	ErrRefillRate = errors.New("refill rate must be greater than zero")
 )
 
 type Config struct {
@@ -84,7 +83,7 @@ func (limiter *optimizedTokenBucket) Allow(ctx context.Context, key string, cost
 	}
 
 	if cost > limiter.capacity {
-		return false, ErrSmallCapacity
+		return false, ratelimiter.ErrSmallCapacity
 	}
 
 	return limiter.store.AllowTokenBucket(ctx, key, cost, limiter.capacity, limiter.refillRate, limiter.keyTTL)
@@ -117,7 +116,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 	}
 
 	if cost > limiter.capacity {
-		return false, ErrSmallCapacity
+		return false, ratelimiter.ErrSmallCapacity
 	}
 
 	token, err := limiter.store.Lock(ctx, key, LockTTL)
