@@ -34,7 +34,7 @@ func (c *Config) validate() error {
 		return ErrCapacity
 	}
 
-	if c.RefillRate <= 0 {
+	if c.RefillRate < 0 {
 		return ErrRefillRate
 	}
 
