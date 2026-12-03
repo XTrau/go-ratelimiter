@@ -21,6 +21,8 @@ type RedisStorage struct {
 }
 
 // NewStorage - returns RedisStorage.
+//
+// Minimal ttl for Redis Storage is time.Millisecond
 func NewStorage(client *goredis.Client) *RedisStorage {
 	return &RedisStorage{
 		client: client,
@@ -79,6 +81,10 @@ func (c *RedisStorage) isLockKey(key string) bool {
 }
 
 func (c *RedisStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	if ttl == 0 {
+		return "", storage.ErrZeroLockTTL
+	}
+
 	token := uuid.New().String()
 	ticker := time.NewTicker(time.Millisecond*25 + time.Millisecond*time.Duration(rand.Intn(25)))
 

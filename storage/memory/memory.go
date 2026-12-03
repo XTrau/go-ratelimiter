@@ -43,6 +43,7 @@ type InMemoryStorage struct {
 func NewStorage(cleanupInterval time.Duration) *InMemoryStorage {
 	cache := &InMemoryStorage{
 		items: make(map[string]*cacheItem),
+		lock:  make(map[string]*lockValue),
 		close: make(chan struct{}),
 	}
 	go cache.loop(cleanupInterval)
@@ -173,15 +174,21 @@ func (c *InMemoryStorage) isLockKey(key string) bool {
 }
 
 func (c *InMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	if ttl == 0 {
+		return "", storage.ErrZeroLockTTL
+	}
+
 	token := uuid.New().String()
 	lockKey := c.lockKey(key)
 
 	ticker := time.NewTicker(time.Millisecond + time.Microsecond*time.Duration(rand.Intn(1000)))
 
 	for {
-		t := time.Now().UnixMicro()
+		now := time.Now()
+		t := now.UnixMicro()
 
 		c.muLock.Lock()
+
 		v, ok := c.lock[lockKey]
 
 		if !ok {
@@ -191,7 +198,7 @@ func (c *InMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duratio
 
 		var acquired bool
 		if v.expiration < t {
-			v.expiration = t
+			v.expiration = now.Add(ttl).UnixMicro()
 			v.token = token
 			acquired = true
 		}
@@ -216,18 +223,20 @@ func (c *InMemoryStorage) Unlock(ctx context.Context, key, token string) error {
 	lockKey := c.lockKey(key)
 
 	c.muLock.Lock()
+	defer c.muLock.Unlock()
+
 	v, ok := c.lock[lockKey]
 	if !ok {
 		return storage.ErrLockOwner
 	}
 
-	if v.token != token {
+	t := time.Now().UnixMicro()
+
+	if v.token != token || (v.token == token && v.expiration < t) {
 		return storage.ErrLockOwner
 	}
 
-	v.token = ""
-	v.expiration = 0
-	c.muLock.Unlock()
+	delete(c.lock, lockKey)
 
 	return nil
 }

@@ -10,6 +10,7 @@ var (
 	ErrLockOwner    = errors.New("lock is not owned by this instance")
 	ErrKeyNotExists = errors.New("key not exists")
 	ErrLockKey      = errors.New("key for lock not availiable for operations")
+	ErrZeroLockTTL  = errors.New("zero ttl on lock")
 )
 
 type Storage interface {
@@ -36,7 +37,7 @@ type Storage interface {
 	// the method will wait until the key becomes available.
 	//
 	// Returns token to unlock key.
-	// Zero ttl means that the block is removed instantly.
+	// Zero ttl means that the block is removed instantly and returns storage.ErrLockZeroTTL.
 	Lock(ctx context.Context, key string, ttl time.Duration) (string, error)
 
 	// Unlock locked key.
