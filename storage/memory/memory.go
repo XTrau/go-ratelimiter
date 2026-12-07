@@ -13,9 +13,9 @@ import (
 	"github.com/XTrau/go-ratelimiter/storage"
 )
 
-var ErrClosed = errors.New("cache closed")
+var ErrClosed = errors.New("storage closed")
 
-type cacheItem struct {
+type item struct {
 	Value      string
 	Expiration int64 // Unix-timestamp in microseconds
 }
@@ -27,7 +27,7 @@ type lockValue struct {
 
 // Implements storage.Storage.
 type InMemoryStorage struct {
-	items   map[string]*cacheItem
+	items   map[string]*item
 	muItems sync.RWMutex
 	close   chan struct{}
 
@@ -42,7 +42,7 @@ type InMemoryStorage struct {
 // Cleanup is running in gorutine, call Close() method to prevent gorutine leak.
 func NewStorage(cleanupInterval time.Duration) *InMemoryStorage {
 	cache := &InMemoryStorage{
-		items: make(map[string]*cacheItem),
+		items: make(map[string]*item),
 		lock:  make(map[string]*lockValue),
 		close: make(chan struct{}),
 	}
@@ -146,7 +146,7 @@ func (c *InMemoryStorage) Set(ctx context.Context, key, value string, ttl time.D
 
 	c.muItems.Lock()
 	defer c.muItems.Unlock()
-	c.items[key] = &cacheItem{Value: value, Expiration: expiration}
+	c.items[key] = &item{Value: value, Expiration: expiration}
 	return nil
 }
 
