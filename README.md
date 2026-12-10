@@ -13,19 +13,19 @@ Simply choose and use the storage option and algorithm that your needs.
 - Controlling access to expensive operations.
 - Distributed request quotas across application instances.
 
-## Features 
-
-Avaliable storage backends:
-
-- [X] InMemory (local, not distributed)
-- [x] Redis (>= 6.0, using module "github.com/redis/go-redis/v9")
-- [ ] Memcached
+## Features
 
 Avaliable limiter strategies:
 
 - [x] Fixed Window
 - [x] Token Bucket
 - [x] Leaky Bucket
+
+Avaliable storage backends:
+
+- [x] InMemory (local, not distributed)
+- [x] Redis (>= 6.0, using module "github.com/redis/go-redis/v9")
+- [ ] Memcached
 
 
 ## Installation
@@ -47,8 +47,8 @@ import (
 
 func main() {
 	// Create storage
-	store := memory.NewStorage(0) 
-	
+	store := memory.NewStorage(0)
+
 	// Create limiter
 	limiter, err := tokenbucket.New(store, tokenbucket.Config{
 		Capacity: 10,
