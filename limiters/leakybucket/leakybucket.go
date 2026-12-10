@@ -19,7 +19,9 @@ var (
 const LockTTL = time.Minute
 
 type Config struct {
+	// Max water in bucket.
 	Capacity float64
+	// Water leak rate.
 	LeakRate float64
 }
 
@@ -35,18 +37,21 @@ func (c *Config) validate() error {
 	return nil
 }
 
-type LeakyBucket struct {
+type leakyBucket struct {
 	store    storage.Storage
 	capacity float64
 	leakRate float64
 }
 
+// Returns Limiter with Leaky Bucket strategy.
+//
+// Limiter creates gorutines to lock parallel requests from key.
 func New(store storage.Storage, config Config) (ratelimiter.Limiter, error) {
 	if err := config.validate(); err != nil {
 		return nil, err
 	}
 
-	return &LeakyBucket{
+	return &leakyBucket{
 		store:    store,
 		capacity: config.Capacity,
 		leakRate: config.LeakRate,
@@ -58,7 +63,8 @@ type value struct {
 	LastLeak time.Time `json:"t"`
 }
 
-func (limiter *LeakyBucket) getValue(ctx context.Context, key string) (value, error) {
+// get value from store
+func (limiter *leakyBucket) getValue(ctx context.Context, key string) (value, error) {
 	s, err := limiter.store.Get(ctx, key)
 	if err != nil {
 		return value{}, err
@@ -72,7 +78,8 @@ func (limiter *LeakyBucket) getValue(ctx context.Context, key string) (value, er
 	return v, nil
 }
 
-func (limiter *LeakyBucket) setValue(ctx context.Context, key string, v value) error {
+// set value in store
+func (limiter *leakyBucket) setValue(ctx context.Context, key string, v value) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -86,11 +93,12 @@ func (limiter *LeakyBucket) setValue(ctx context.Context, key string, v value) e
 	return nil
 }
 
-func (limiter *LeakyBucket) leakLockKey(key string) string {
+// returns Leak Lock Key to block other allows from key.
+func (limiter *leakyBucket) leakLockKey(key string) string {
 	return fmt.Sprintf("leak:%s", key)
 }
 
-func (limiter *LeakyBucket) Allow(ctx context.Context, key string, cost int64) (bool, error) {
+func (limiter *leakyBucket) Allow(ctx context.Context, key string, cost int64) (bool, error) {
 	if cost < 0 {
 		return false, ratelimiter.ErrNegCost
 	}
