@@ -50,14 +50,14 @@ func TestRedisStorage(t *testing.T) {
 		DB:       1,
 	})
 	if err != nil {
-		t.Skipf("Error on connect to redis: %v", err.Error())
+		t.Fatalf("Error on connect to redis: %v", err.Error())
 	}
 	defer redisClient.Close()
 
 	t.Log("Clearing redis db...")
 	err = redisClient.FlushDB(t.Context()).Err()
 	if err != nil {
-		t.Skipf("Error on clearing redis db: %v", err.Error())
+		t.Fatalf("Error on clearing redis db: %v", err.Error())
 	}
 	t.Log("DB Cleared!")
 
