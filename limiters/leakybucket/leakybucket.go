@@ -127,8 +127,9 @@ func (limiter *leakyBucket) Allow(ctx context.Context, key string, cost int64) (
 		if v.Water < 0 {
 			v.Water = 0
 		}
-		v.LastLeak = now
 	}
+
+	v.LastLeak = now
 
 	var allowed bool
 	if v.Water+float64(cost) <= limiter.capacity {
@@ -154,7 +155,7 @@ func (limiter *leakyBucket) Allow(ctx context.Context, key string, cost int64) (
 
 	go func() {
 		defer limiter.store.Unlock(context.Background(), leakLockKey, token)
-		sleepTime := time.Duration(time.Second * time.Duration(float64(cost)/limiter.leakRate))
+		sleepTime := time.Duration(1e9 * float64(cost) / limiter.leakRate)
 		time.Sleep(sleepTime)
 	}()
 
