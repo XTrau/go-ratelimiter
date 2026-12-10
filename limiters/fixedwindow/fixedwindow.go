@@ -34,7 +34,7 @@ func (c *Config) validate() error {
 	return nil
 }
 
-type FixedWindow struct {
+type fixedWindow struct {
 	store    storage.Storage
 	capacity int64
 	window   time.Duration
@@ -45,14 +45,14 @@ func New(store storage.Storage, config Config) (ratelimiter.Limiter, error) {
 		return nil, err
 	}
 
-	return &FixedWindow{
+	return &fixedWindow{
 		store:    store,
 		capacity: config.Capacity,
 		window:   config.Window,
 	}, nil
 }
 
-func (limiter *FixedWindow) Allow(ctx context.Context, key string, cost int64) (bool, error) {
+func (limiter *fixedWindow) Allow(ctx context.Context, key string, cost int64) (bool, error) {
 	if cost < 0 {
 		return false, ratelimiter.ErrNegCost
 	}
