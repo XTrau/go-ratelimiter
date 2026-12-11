@@ -11,20 +11,22 @@ import (
 )
 
 var (
-	ErrMaxRequests = errors.New("MaxRequests param must be greater than zero")
-	ErrWindow      = errors.New("WindowDuration param must be greater than zero")
+	ErrCapacity = errors.New("Capacity must be greater than zero")
+	ErrWindow   = errors.New("WindowDuration must be greater than zero")
 )
 
 const LockTTL = time.Minute
 
 type Config struct {
-	Window   time.Duration
+	// Window duration
+	Window time.Duration
+	// Capacity (max tokens per window)
 	Capacity int64
 }
 
 func (c *Config) validate() error {
 	if c.Capacity <= 0 {
-		return ErrMaxRequests
+		return ErrCapacity
 	}
 
 	if c.Window <= 0 {
@@ -40,6 +42,7 @@ type fixedWindow struct {
 	window   time.Duration
 }
 
+// Returns Limiter with Fixed Window strategy.
 func New(store storage.Storage, config Config) (ratelimiter.Limiter, error) {
 	if err := config.validate(); err != nil {
 		return nil, err
