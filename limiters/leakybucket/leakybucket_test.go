@@ -12,16 +12,23 @@ import (
 
 func TestCreateLeakyBucket(t *testing.T) {
 	store := memory.NewStorage(0)
+
+	// Zero Capacity
 	_, err := leakybucket.New(store, leakybucket.Config{Capacity: 0, LeakRate: 10})
 	require.ErrorIs(t, err, leakybucket.ErrCapacity)
+
+	// Zero LeakRate
 	_, err = leakybucket.New(store, leakybucket.Config{Capacity: 10, LeakRate: 0})
 	require.ErrorIs(t, err, leakybucket.ErrLeakRate)
+
 	limiter, err := leakybucket.New(store, leakybucket.Config{Capacity: 10, LeakRate: 10})
 	require.NoError(t, err)
 	require.NotNil(t, limiter)
 }
 
+// Non parallel Allow()
 func TestLeakyBucketAllow(t *testing.T) {
+
 	store := memory.NewStorage(0)
 	limiter, err := leakybucket.New(
 		store,
@@ -46,7 +53,9 @@ func TestLeakyBucketAllow(t *testing.T) {
 	require.Greater(t, elapsed, time.Millisecond*100)
 }
 
+// Parallel Allow()
 func TestLeakyBucketConcurencyAllow(t *testing.T) {
+
 	store := memory.NewStorage(0)
 	limiter, err := leakybucket.New(
 		store,
