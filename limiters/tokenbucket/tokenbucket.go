@@ -64,7 +64,6 @@ type optimizedStorage interface {
 type optimizedTokenBucket struct {
 	capacity   int64
 	refillRate float32
-	keyTTL     time.Duration
 	store      optimizedStorage
 }
 
@@ -72,7 +71,6 @@ func newOptimized(store optimizedStorage, config Config) *optimizedTokenBucket {
 	return &optimizedTokenBucket{
 		capacity:   config.Capacity,
 		refillRate: config.RefillRate,
-		keyTTL:     config.keyTTL(),
 		store:      store,
 	}
 }
