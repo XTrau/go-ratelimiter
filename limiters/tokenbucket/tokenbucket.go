@@ -107,7 +107,7 @@ func newGeneric(store storage.Storage, config Config) *genericTokenBucket {
 
 type value struct {
 	Tokens  float32 `json:"t"`
-	LastUse int64   `json:"u"` // Unix-timestamp in milliseconds
+	LastUse int64   `json:"u"` // Unix-timestamp in microseconds
 }
 
 func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost int64) (bool, error) {
@@ -133,7 +133,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 	if errors.Is(err, storage.ErrKeyNotExists) {
 		val := value{
 			Tokens:  float32(limiter.capacity - cost),
-			LastUse: time.Now().UnixMilli(),
+			LastUse: time.Now().UnixMicro(),
 		}
 
 		b, err := json.Marshal(val)
@@ -158,7 +158,7 @@ func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost i
 		return false, err
 	}
 
-	nowUnix := time.Now().UnixMilli()
+	nowUnix := time.Now().UnixMicro()
 	delta := nowUnix - val.LastUse
 	add := limiter.refillRate * float32(delta) / 1000
 
