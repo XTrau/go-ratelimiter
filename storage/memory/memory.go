@@ -37,17 +37,18 @@ type InMemoryStorage struct {
 
 // NewStorage - returns InMemoryStorage.
 //
-// cleanupInterval - cache cleanup interval, set 0 to disable cleanup.
-// Cleanup is blocking the cache, so don't set too small interval.
-// Cleanup is running in gorutine, call Close() method to prevent gorutine leak.
+// cleanupInterval - storage cleanup interval, set 0 to disable cleanup.
+// Cleanup is cleaning expired keys in storage.
+// Cleanup is blocking the storage, so don't set too small interval.
+// Cleanup is running in gorutine, call Close() method to close storage and prevent gorutine leak.
 func NewStorage(cleanupInterval time.Duration) *InMemoryStorage {
-	cache := &InMemoryStorage{
+	store := &InMemoryStorage{
 		items: make(map[string]*item),
 		lock:  make(map[string]*lockValue),
 		close: make(chan struct{}),
 	}
-	go cache.loop(cleanupInterval)
-	return cache
+	go store.loop(cleanupInterval)
+	return store
 }
 
 func (c *InMemoryStorage) loop(cleanupInterval time.Duration) {
