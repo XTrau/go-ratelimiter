@@ -41,25 +41,32 @@ func connectRedis(cfg redisConfig) (*goredis.Client, error) {
 	return client, nil
 }
 
-func TestRedisStorage(t *testing.T) {
+func getClearedRedis(ctx context.Context) (*goredis.Client, error) {
 	redisClient, err := connectRedis(redisConfig{
 		Host:     "localhost",
 		Port:     6379,
 		Username: "default",
 		Password: "",
-		DB:       1,
+		DB:       7,
 	})
-	if err != nil {
-		t.Fatalf("Error on connect to redis: %v", err.Error())
-	}
-	defer redisClient.Close()
 
-	t.Log("Clearing redis db...")
-	err = redisClient.FlushDB(t.Context()).Err()
 	if err != nil {
-		t.Fatalf("Error on clearing redis db: %v", err.Error())
+		return nil, err
 	}
-	t.Log("DB Cleared!")
+
+	err = redisClient.FlushDB(ctx).Err()
+	if err != nil {
+		return nil, err
+	}
+	return redisClient, nil
+}
+
+func TestRedisStorage(t *testing.T) {
+	redisClient, err := getClearedRedis(t.Context())
+	if err != nil {
+		t.Skipf("Error on getting redis: %v. Test skipped.", err.Error())
+		return
+	}
 
 	s := redis.NewStorage(redisClient)
 	tests.TestStorage(t, s)
