@@ -149,7 +149,7 @@ func (c *RedisStorage) Unlock(ctx context.Context, key, token string) error {
 // Optimized with lua script token bucket strategy (atomic operation).
 //
 // Implements storage.TokenBucketCapability (capabilities.go)
-func (c *RedisStorage) AllowTokenBucket(ctx context.Context, key string, cost, capacity int64, refillRate float32, ttl time.Duration) (bool, error) {
+func (c *RedisStorage) AllowTokenBucket(ctx context.Context, key string, cost, capacity int64, refillRate float32) (bool, error) {
 	// script.Run automatically uses EVALSHA and falls back to EVAL if not cached
 	res, err := c.tokenBucketScript.Run(ctx, c.client, []string{key}, capacity, refillRate, cost).Result()
 	if err != nil {

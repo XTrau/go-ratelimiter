@@ -86,7 +86,7 @@ func (limiter *optimizedTokenBucket) Allow(ctx context.Context, key string, cost
 		return false, ratelimiter.ErrSmallCapacity
 	}
 
-	return limiter.store.AllowTokenBucket(ctx, key, cost, limiter.capacity, limiter.refillRate, limiter.keyTTL)
+	return limiter.store.AllowTokenBucket(ctx, key, cost, limiter.capacity, limiter.refillRate)
 }
 
 type genericTokenBucket struct {
