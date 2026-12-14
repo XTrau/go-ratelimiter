@@ -13,6 +13,7 @@ import (
 	"github.com/XTrau/go-ratelimiter/storage"
 )
 
+// ErrClosed returned if storage closed.
 var ErrClosed = errors.New("storage closed")
 
 type item struct {
@@ -25,11 +26,46 @@ type lockValue struct {
 	expiration int64 // Unix-timestamp in microseconds
 }
 
+// ticker - Custom ticker interface
+type ticker interface {
+	C() <-chan time.Time
+}
+
+// timeTicker - ticker implementation with Time.Ticker
+type timeTicker struct {
+	t time.Ticker
+}
+
+// C the channel on which the ticks are delivered
+func (t *timeTicker) C() <-chan time.Time {
+	return t.t.C
+}
+
+// Clock interface for in memory storage.
+type Clock interface {
+	Now() time.Time
+	NewTicker(d time.Duration) ticker
+}
+
+// realClock - Clock implementation with time package.
+type realClock struct{}
+
+func (c *realClock) Now() time.Time {
+	return time.Now()
+}
+
+func (c *realClock) NewTicker(d time.Duration) ticker {
+	return &timeTicker{t: *time.NewTicker(d)}
+}
+
 // inMemoryStorage Implements storage.Storage.
 type inMemoryStorage struct {
-	items   map[string]*item
-	muItems sync.RWMutex
-	close   chan struct{}
+	items           map[string]*item
+	muItems         sync.RWMutex
+	close           chan struct{}
+	stopped         chan struct{}
+	clock           Clock
+	cleanupInterval time.Duration
 
 	lock   map[string]*lockValue
 	muLock sync.Mutex
@@ -43,25 +79,29 @@ type inMemoryStorage struct {
 // Cleanup is running in gorutine, call Close() method to close storage and prevent gorutine leak.
 func NewStorage(cleanupInterval time.Duration) *inMemoryStorage {
 	store := &inMemoryStorage{
-		items: make(map[string]*item),
-		lock:  make(map[string]*lockValue),
-		close: make(chan struct{}),
+		items:           make(map[string]*item),
+		lock:            make(map[string]*lockValue),
+		clock:           &realClock{},
+		cleanupInterval: cleanupInterval,
+		close:           make(chan struct{}),
+		stopped:         make(chan struct{}),
 	}
-	go store.loop(cleanupInterval)
+	go store.loop()
 	return store
 }
 
-func (c *inMemoryStorage) loop(cleanupInterval time.Duration) {
-	if cleanupInterval == 0 {
+func (c *inMemoryStorage) loop() {
+	if c.cleanupInterval == 0 {
 		return
 	}
 
-	ticker := time.NewTicker(cleanupInterval)
+	ticker := c.clock.NewTicker(c.cleanupInterval)
 	for {
 		select {
-		case <-ticker.C:
+		case <-ticker.C():
 			c.cleanup()
 		case <-c.close:
+			close(c.stopped)
 			return
 		}
 	}
@@ -70,7 +110,7 @@ func (c *inMemoryStorage) loop(cleanupInterval time.Duration) {
 func (c *inMemoryStorage) cleanup() {
 	c.muItems.Lock()
 	for k, item := range c.items {
-		if item.Expiration > 0 && time.Now().UnixMicro() > item.Expiration {
+		if item.Expiration > 0 && c.clock.Now().UnixMicro() > item.Expiration {
 			delete(c.items, k)
 		}
 	}
@@ -78,14 +118,14 @@ func (c *inMemoryStorage) cleanup() {
 
 	c.muLock.Lock()
 	for k, lock := range c.lock {
-		if time.Now().UnixMicro() > lock.expiration {
+		if c.clock.Now().UnixMicro() > lock.expiration {
 			delete(c.lock, k)
 		}
 	}
 	c.muLock.Unlock()
 }
 
-func (c *inMemoryStorage) Close() error {
+func (c *inMemoryStorage) Close(ctx context.Context) error {
 	select {
 	case <-c.close:
 		return ErrClosed
@@ -96,7 +136,18 @@ func (c *inMemoryStorage) Close() error {
 	c.muItems.Lock()
 	c.items = nil // free memory by garbage collector
 	c.muItems.Unlock()
-	return nil
+
+	if c.cleanupInterval == 0 {
+		close(c.stopped)
+		return nil
+	}
+
+	select {
+	case <-c.stopped:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (c *inMemoryStorage) Get(ctx context.Context, key string) (string, error) {
@@ -120,7 +171,7 @@ func (c *inMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 		return "", storage.ErrKeyNotExists
 	}
 
-	if item.Expiration > 0 && time.Now().UnixMicro() > item.Expiration {
+	if item.Expiration > 0 && c.clock.Now().UnixMicro() > item.Expiration {
 		return "", storage.ErrKeyNotExists
 	}
 
@@ -142,7 +193,7 @@ func (c *inMemoryStorage) Set(ctx context.Context, key, value string, ttl time.D
 
 	var expiration int64
 	if ttl > 0 {
-		expiration = time.Now().Add(ttl).UnixMicro()
+		expiration = c.clock.Now().Add(ttl).UnixMicro()
 	}
 
 	c.muItems.Lock()
@@ -198,10 +249,10 @@ func (c *inMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duratio
 	token := uuid.New().String()
 	lockKey := c.lockKey(key)
 
-	ticker := time.NewTicker(time.Millisecond + time.Microsecond*time.Duration(rand.Intn(1000)))
+	ticker := c.clock.NewTicker(time.Millisecond + time.Microsecond*time.Duration(rand.Intn(1000)))
 
 	for {
-		now := time.Now()
+		now := c.clock.Now()
 		t := now.UnixMicro()
 
 		c.muLock.Lock()
@@ -231,7 +282,7 @@ func (c *inMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duratio
 			return "", ErrClosed
 		case <-ctx.Done():
 			return "", ctx.Err()
-		case <-ticker.C:
+		case <-ticker.C():
 		}
 	}
 }
@@ -255,7 +306,7 @@ func (c *inMemoryStorage) Unlock(ctx context.Context, key, token string) error {
 		return storage.ErrLockOwner
 	}
 
-	t := time.Now().UnixMicro()
+	t := c.clock.Now().UnixMicro()
 
 	if v.token != token || (v.token == token && v.expiration < t) {
 		return storage.ErrLockOwner
