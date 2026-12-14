@@ -25,8 +25,8 @@ type lockValue struct {
 	expiration int64 // Unix-timestamp in microseconds
 }
 
-// Implements storage.Storage.
-type InMemoryStorage struct {
+// inMemoryStorage Implements storage.Storage.
+type inMemoryStorage struct {
 	items   map[string]*item
 	muItems sync.RWMutex
 	close   chan struct{}
@@ -41,8 +41,8 @@ type InMemoryStorage struct {
 // Cleanup is cleaning expired keys in storage.
 // Cleanup is blocking the storage, so don't set too small interval.
 // Cleanup is running in gorutine, call Close() method to close storage and prevent gorutine leak.
-func NewStorage(cleanupInterval time.Duration) *InMemoryStorage {
-	store := &InMemoryStorage{
+func NewStorage(cleanupInterval time.Duration) *inMemoryStorage {
+	store := &inMemoryStorage{
 		items: make(map[string]*item),
 		lock:  make(map[string]*lockValue),
 		close: make(chan struct{}),
@@ -51,7 +51,7 @@ func NewStorage(cleanupInterval time.Duration) *InMemoryStorage {
 	return store
 }
 
-func (c *InMemoryStorage) loop(cleanupInterval time.Duration) {
+func (c *inMemoryStorage) loop(cleanupInterval time.Duration) {
 	if cleanupInterval == 0 {
 		return
 	}
@@ -67,7 +67,7 @@ func (c *InMemoryStorage) loop(cleanupInterval time.Duration) {
 	}
 }
 
-func (c *InMemoryStorage) cleanup() {
+func (c *inMemoryStorage) cleanup() {
 	c.muItems.Lock()
 	for k, item := range c.items {
 		if item.Expiration > 0 && time.Now().UnixMicro() > item.Expiration {
@@ -85,7 +85,7 @@ func (c *InMemoryStorage) cleanup() {
 	c.muLock.Unlock()
 }
 
-func (c *InMemoryStorage) Close() error {
+func (c *inMemoryStorage) Close() error {
 	select {
 	case <-c.close:
 		return ErrClosed
@@ -99,7 +99,7 @@ func (c *InMemoryStorage) Close() error {
 	return nil
 }
 
-func (c *InMemoryStorage) Get(ctx context.Context, key string) (string, error) {
+func (c *inMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 	select {
 	case <-c.close:
 		return "", ErrClosed
@@ -127,7 +127,7 @@ func (c *InMemoryStorage) Get(ctx context.Context, key string) (string, error) {
 	return item.Value, nil
 }
 
-func (c *InMemoryStorage) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+func (c *inMemoryStorage) Set(ctx context.Context, key, value string, ttl time.Duration) error {
 	select {
 	case <-c.close:
 		return ErrClosed
@@ -151,7 +151,15 @@ func (c *InMemoryStorage) Set(ctx context.Context, key, value string, ttl time.D
 	return nil
 }
 
-func (c *InMemoryStorage) Delete(ctx context.Context, key string) error {
+func (c *inMemoryStorage) Delete(ctx context.Context, key string) error {
+	select {
+	case <-c.close:
+		return ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+
 	if c.isLockKey(key) {
 		return storage.ErrLockKey
 	}
@@ -166,15 +174,23 @@ func (c *InMemoryStorage) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
-func (c *InMemoryStorage) lockKey(key string) string {
+func (c *inMemoryStorage) lockKey(key string) string {
 	return fmt.Sprintf("lock:%s", key)
 }
 
-func (c *InMemoryStorage) isLockKey(key string) bool {
+func (c *inMemoryStorage) isLockKey(key string) bool {
 	return strings.HasPrefix(key, "lock:")
 }
 
-func (c *InMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
+func (c *inMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	select {
+	case <-c.close:
+		return "", ErrClosed
+	case <-ctx.Done():
+		return "", ctx.Err()
+	default:
+	}
+
 	if ttl == 0 {
 		return "", storage.ErrZeroLockTTL
 	}
@@ -220,7 +236,15 @@ func (c *InMemoryStorage) Lock(ctx context.Context, key string, ttl time.Duratio
 	}
 }
 
-func (c *InMemoryStorage) Unlock(ctx context.Context, key, token string) error {
+func (c *inMemoryStorage) Unlock(ctx context.Context, key, token string) error {
+	select {
+	case <-c.close:
+		return ErrClosed
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+
 	lockKey := c.lockKey(key)
 
 	c.muLock.Lock()

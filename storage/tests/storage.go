@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"context"
 	"strconv"
 	"sync"
 	"testing"
@@ -19,6 +20,14 @@ func TestStorage(t *testing.T, s storage.Storage) {
 		TestStorageGetSetDelete(t, s)
 	})
 
+	t.Run("ExpiredKeys", func(t *testing.T) {
+		TestStorageExpiredKeys(t, s)
+	})
+
+	t.Run("ContextCanceled", func(t *testing.T) {
+		TestStorageContextCanceled(t, s)
+	})
+
 	t.Run("MultipleSet", func(t *testing.T) {
 		TestStorageMultipleSet(t, s)
 	})
@@ -29,6 +38,14 @@ func TestStorage(t *testing.T, s storage.Storage) {
 
 	t.Run("Lock", func(t *testing.T) {
 		TestStorageLock(t, s)
+	})
+
+	t.Run("ZeroLockTTL", func(t *testing.T) {
+		TestStorageZeroLockTTL(t, s)
+	})
+
+	t.Run("ContextCanceledOnLock", func(t *testing.T) {
+		TestStorageContextCanceledOnLock(t, s)
 	})
 
 	t.Run("LockCounter", func(t *testing.T) {
@@ -44,21 +61,42 @@ func TestStorageGetSetDelete(t *testing.T, s storage.Storage) {
 	testKey := "key-get-set-delete"
 	testValue := "value"
 
+	// Get not exists key
 	_, err := s.Get(t.Context(), testKey)
 	require.ErrorIs(t, err, storage.ErrKeyNotExists)
 
+	// Delete not exists key
 	err = s.Delete(t.Context(), testKey)
 	require.ErrorIs(t, err, storage.ErrKeyNotExists)
 
+	// Set key
 	err = s.Set(t.Context(), testKey, testValue, 0)
 	require.NoError(t, err)
 
+	// Double Set key
+	err = s.Set(t.Context(), testKey, testValue, 0)
+	require.NoError(t, err)
+
+	// Get Exists key
 	v, err := s.Get(t.Context(), testKey)
 	require.NoError(t, err)
 	require.Equal(t, testValue, v)
 
+	// Delete exists key
 	err = s.Delete(t.Context(), testKey)
 	require.NoError(t, err)
+}
+
+// Get expired values
+func TestStorageExpiredKeys(t *testing.T, s storage.Storage) {
+	testKey := "expired"
+	value := "value"
+
+	s.Set(context.Background(), testKey, value, time.Microsecond)
+	time.Sleep(time.Microsecond * 2)
+
+	_, err := s.Get(context.Background(), testKey)
+	require.ErrorIs(t, err, storage.ErrKeyNotExists)
 }
 
 func TestStorageMultipleSet(t *testing.T, s storage.Storage) {
@@ -102,21 +140,31 @@ func TestStorageMultipleKeysSet(t *testing.T, s storage.Storage) {
 	}
 }
 
+// Lock and Unlock key
 func TestStorageLock(t *testing.T, s storage.Storage) {
 	testKey := "lock-key"
 
-	token, err := s.Lock(t.Context(), testKey, 0)
-	require.ErrorIs(t, err, storage.ErrZeroLockTTL)
-
-	token, err = s.Lock(t.Context(), testKey, time.Minute)
+	token, err := s.Lock(t.Context(), testKey, time.Minute)
 	require.NoError(t, err)
 
-	err = s.Unlock(t.Context(), testKey, token)
-	require.NoError(t, err)
-
-	err = s.Unlock(t.Context(), testKey, token)
+	// Trying to unlock with incorrect token
+	err = s.Unlock(t.Context(), testKey, "token")
 	require.ErrorIs(t, err, storage.ErrLockOwner)
 
+	err = s.Unlock(t.Context(), testKey, token)
+	require.NoError(t, err)
+
+	// Double unlock check
+	err = s.Unlock(t.Context(), testKey, token)
+	require.ErrorIs(t, err, storage.ErrLockOwner)
+}
+
+// Lock with zero ttl
+func TestStorageZeroLockTTL(t *testing.T, s storage.Storage) {
+	testKey := "lock-key-zero-ttl"
+
+	_, err := s.Lock(t.Context(), testKey, 0)
+	require.ErrorIs(t, err, storage.ErrZeroLockTTL)
 }
 
 func TestStorageLockCounter(t *testing.T, s storage.Storage) {
@@ -214,4 +262,49 @@ func TestStorageMultipleLock(t *testing.T, s storage.Storage) {
 		err := s.Delete(t.Context(), k)
 		require.NoError(t, err)
 	}
+}
+
+// Test methods with canceled context
+func TestStorageContextCanceled(t *testing.T, s storage.Storage) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	key := "key"
+	_, err := s.Get(ctx, key)
+	require.ErrorIs(t, err, context.Canceled)
+
+	err = s.Set(ctx, key, "", 0)
+	require.ErrorIs(t, err, context.Canceled)
+
+	err = s.Delete(ctx, key)
+	require.ErrorIs(t, err, context.Canceled)
+
+	_, err = s.Lock(ctx, key, time.Second)
+	require.ErrorIs(t, err, context.Canceled)
+
+	err = s.Unlock(ctx, key, "")
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+// Test context canceled while Lock
+func TestStorageContextCanceledOnLock(t *testing.T, s storage.Storage) {
+	key := "key"
+	token, err := s.Lock(t.Context(), key, time.Minute)
+	require.NoError(t, err)
+	defer s.Unlock(t.Context(), key, token)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+
+	for range 5 {
+		wg.Go(func() {
+			_, err := s.Lock(ctx, key, time.Minute)
+			require.ErrorIs(t, err, context.Canceled)
+		})
+	}
+
+	time.Sleep(time.Microsecond * 10)
+
+	cancel()
+	wg.Wait()
 }
