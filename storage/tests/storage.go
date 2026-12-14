@@ -24,6 +24,10 @@ func TestStorage(t *testing.T, s storage.Storage) {
 		TestStorageExpiredKeys(t, s)
 	})
 
+	t.Run("LockKeys", func(t *testing.T) {
+		TestLockKeys(t, s)
+	})
+
 	t.Run("ContextCanceled", func(t *testing.T) {
 		TestStorageContextCanceled(t, s)
 	})
@@ -92,8 +96,8 @@ func TestStorageExpiredKeys(t *testing.T, s storage.Storage) {
 	testKey := "expired"
 	value := "value"
 
-	s.Set(context.Background(), testKey, value, time.Microsecond)
-	time.Sleep(time.Microsecond * 2)
+	s.Set(context.Background(), testKey, value, time.Millisecond)
+	time.Sleep(time.Millisecond * 2)
 
 	_, err := s.Get(context.Background(), testKey)
 	require.ErrorIs(t, err, storage.ErrKeyNotExists)
@@ -284,6 +288,19 @@ func TestStorageContextCanceled(t *testing.T, s storage.Storage) {
 
 	err = s.Unlock(ctx, key, "")
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+// Work with lock keys
+func TestLockKeys(t *testing.T, s storage.Storage) {
+	key := "lock:key"
+	_, err := s.Get(t.Context(), key)
+	require.ErrorIs(t, err, storage.ErrLockKey)
+
+	err = s.Set(t.Context(), key, "", 0)
+	require.ErrorIs(t, err, storage.ErrLockKey)
+
+	err = s.Delete(t.Context(), key)
+	require.ErrorIs(t, err, storage.ErrLockKey)
 }
 
 // Test context canceled while Lock

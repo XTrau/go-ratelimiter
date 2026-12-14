@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/XTrau/go-ratelimiter/storage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -40,22 +39,6 @@ func TestCtxDoneClose(t *testing.T) {
 
 	err = s.Close(ctx)
 	require.ErrorIs(t, err, ErrClosed)
-}
-
-// Work with lock keys
-func TestLockKeys(t *testing.T) {
-	s := NewStorage(0)
-	defer s.Close(t.Context())
-
-	key := "lock:key"
-	_, err := s.Get(t.Context(), key)
-	require.ErrorIs(t, err, storage.ErrLockKey)
-
-	err = s.Set(t.Context(), key, "", 0)
-	require.ErrorIs(t, err, storage.ErrLockKey)
-
-	err = s.Delete(t.Context(), key)
-	require.ErrorIs(t, err, storage.ErrLockKey)
 }
 
 // Closed In Memory Storage
