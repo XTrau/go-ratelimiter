@@ -28,7 +28,6 @@ func TestCreateLeakyBucket(t *testing.T) {
 
 // Non parallel Allow()
 func TestLeakyBucketAllow(t *testing.T) {
-
 	store := memory.NewStorage(0)
 	limiter, err := leakybucket.New(
 		store,
@@ -55,7 +54,6 @@ func TestLeakyBucketAllow(t *testing.T) {
 
 // Parallel Allow()
 func TestLeakyBucketConcurencyAllow(t *testing.T) {
-
 	store := memory.NewStorage(0)
 	limiter, err := leakybucket.New(
 		store,
