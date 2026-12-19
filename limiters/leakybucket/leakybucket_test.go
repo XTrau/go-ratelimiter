@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/XTrau/go-ratelimiter"
 	"github.com/XTrau/go-ratelimiter/limiters/leakybucket"
 	"github.com/XTrau/go-ratelimiter/storage/memory"
 	"github.com/stretchr/testify/require"
@@ -24,6 +25,22 @@ func TestCreateLeakyBucket(t *testing.T) {
 	limiter, err := leakybucket.New(store, leakybucket.Config{Capacity: 10, LeakRate: 10})
 	require.NoError(t, err)
 	require.NotNil(t, limiter)
+}
+
+func TestLeakyBucketCostAllow(t *testing.T) {
+	store := memory.NewStorage(0)
+	limiter, err := leakybucket.New(
+		store,
+		leakybucket.Config{Capacity: 10, LeakRate: 100}, // 0.01 sec per request
+	)
+	require.NoError(t, err)
+
+	testKey := "key"
+	_, err = limiter.Allow(t.Context(), testKey, 0)
+	require.ErrorIs(t, err, ratelimiter.ErrBadCost)
+
+	_, err = limiter.Allow(t.Context(), testKey, 11)
+	require.ErrorIs(t, err, ratelimiter.ErrSmallCapacity)
 }
 
 // Non parallel Allow()

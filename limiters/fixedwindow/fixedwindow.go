@@ -56,7 +56,7 @@ func New(store storage.Storage, config Config) (ratelimiter.Limiter, error) {
 }
 
 func (limiter *fixedWindow) Allow(ctx context.Context, key string, cost int64) (bool, error) {
-	if cost < 0 {
+	if cost <= 0 {
 		return false, ratelimiter.ErrBadCost
 	}
 

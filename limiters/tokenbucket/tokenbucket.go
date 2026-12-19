@@ -76,7 +76,7 @@ func newOptimized(store optimizedStorage, config Config) *optimizedTokenBucket {
 }
 
 func (limiter *optimizedTokenBucket) Allow(ctx context.Context, key string, cost int64) (bool, error) {
-	if cost < 0 {
+	if cost <= 0 {
 		return false, ratelimiter.ErrBadCost
 	}
 
@@ -109,7 +109,7 @@ type value struct {
 }
 
 func (limiter *genericTokenBucket) Allow(ctx context.Context, key string, cost int64) (bool, error) {
-	if cost < 0 {
+	if cost <= 0 {
 		return false, ratelimiter.ErrBadCost
 	}
 

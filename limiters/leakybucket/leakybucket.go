@@ -99,7 +99,7 @@ func (limiter *leakyBucket) leakLockKey(key string) string {
 }
 
 func (limiter *leakyBucket) Allow(ctx context.Context, key string, cost int64) (bool, error) {
-	if cost < 0 {
+	if cost <= 0 {
 		return false, ratelimiter.ErrBadCost
 	}
 
